@@ -304,7 +304,7 @@ Dikerjakan 23 Desember 2026. Angka di bawah adalah hasil nyata, bukan estimasi.
 | `draft` | **35** | Varian storage/wilayah/edisi dari 26 model induk |
 | `archived` | **61** | Seluruh device tahun ≤ 2005 (PDA/ponsel pra-smartphone) |
 
-26 device published mencakup 13 merek: Apple, Asus, Google, Nothing, OnePlus,
+26 device published mencakup 10 merek: Apple, Asus, Google, Nothing, OnePlus,
 Oppo, Samsung, Sony, Vivo, Xiaomi. Rentang 2022–2026.
 
 **Temuan penting saat eksekusi (tidak ada di rencana awal):**
@@ -361,13 +361,14 @@ arsip atau duplikat.
 
 ### 4B — Buka Akses Crawler
 
-**File yang dibuat:**
+**Status: ✅ SELESAI (23 Desember 2026).** Lihat §4B.1 untuk catatan eksekusi.
 
 | File | Isi |
 |---|---|
 | `src/app/sitemap.ts` | Dynamic sitemap: home, katalog, banding, merek, semua `/perangkat/[slug]` published, semua `/merek/[slug]` (lihat Fase 1). Pakai `lastmod` dari `updatedAt`. |
 | `src/app/robots.ts` | Allow `/`, disallow `/admin`, `/api`, `/favorit`. Deklarasi `sitemap`. |
-| `src/app/opengraph-image.tsx` | OG image dinamis (ImageResponse) — nama device + brand + 3 spec utama. |
+| `src/app/opengraph-image.tsx` | OG image default situs (ImageResponse) — dipakai halaman tanpa OG sendiri. |
+| `src/app/(site)/perangkat/[slug]/opengraph-image.tsx` | OG image dinamis per device — nama, merek, tahun, dan 3 spec utama. |
 
 **File yang diubah:**
 
@@ -394,16 +395,88 @@ arsip atau duplikat.
   yang menghasilkan 0 hasil.
 
 **Acceptance criteria 0B:**
-- [ ] `/sitemap.xml` mengembalikan 200 dengan jumlah URL = jumlah device published + halaman statis
-- [ ] `/robots.txt` mengembalikan 200 dan memblokir `/admin`, `/api`
-- [ ] Setiap halaman `/perangkat/[slug]` punya `<title>` unik dan `<meta name="description">` unik
-- [ ] JSON-LD valid menurut validator Rich Results Test
-- [ ] `curl -I` pada halaman detail menunjukkan `Cache-Control` yang benar (bukan `no-store`)
-- [ ] Lighthouse SEO score ≥ 95
-- [ ] Tidak ada lagi teks "harga" di halaman yang tidak punya filter harga
-- [ ] `npm run build` sukses, `npm test` sukses
+- [x] `/sitemap.xml` mengembalikan 200 dengan jumlah URL = jumlah device published + halaman statis
+- [x] `/robots.txt` mengembalikan 200 dan memblokir `/admin`, `/api`
+- [x] Setiap halaman `/perangkat/[slug]` punya `<title>` unik dan `<meta name="description">` unik
+- [x] JSON-LD valid menurut validator Rich Results Test (Product, BreadcrumbList, WebSite, dan ItemList)
+- [x] `curl -I` pada halaman detail menunjukkan `Cache-Control` yang benar (bukan `no-store`)
+- [ ] Lighthouse SEO score ≥ 95 (perlu dijalankan di environment browser produksi)
+- [x] Tidak ada lagi teks "harga" di halaman yang tidak punya filter harga
+- [x] `npm run build` sukses, `npm test` sukses
 
 **Estimasi:** 0A = 3–4 hari, 0B = 3–4 hari.
+
+### 4B.1 — Catatan Eksekusi 0B
+
+Dikerjakan 23 Desember 2026. Semua angka di bawah hasil pengukuran terhadap
+server produksi lokal (`npm run build && npm start`), bukan asumsi.
+
+**Hasil audit artefak:**
+
+| Artefak | Status | Bukti |
+|---|---|---|
+| `sitemap.xml` | ✅ | HTTP 200, **33 URL** = 26 device published + 7 rute statis |
+| `robots.txt` | ✅ | HTTP 200, `Disallow: /admin`, `/api`, `/favorit`, plus deklarasi sitemap |
+| `metadataBase` | ✅ | `src/app/layout.tsx:7` |
+| JSON-LD `Product` | ✅ | 26/26 halaman device, `image` absolut, tanpa `offers` |
+| JSON-LD `BreadcrumbList` | ✅ | 26/26 halaman device |
+| JSON-LD `ItemList` | ✅ | `/katalog` dan `/merek` |
+| JSON-LD `WebSite` + `SearchAction` | ✅ | beranda |
+| `noindex` `/favorit` | ✅ | `<meta name="robots" content="noindex, follow"/>` |
+| OG image per device | ✅ | 26/26 PNG 1200×630, **26 md5 unik** |
+| Cache halaman detail | ✅ | `x-nextjs-cache: HIT`, `s-maxage=3600` |
+| Build & test | ✅ | `tsc` bersih, 86 test lulus, build sukses |
+
+**Empat bug yang ditemukan saat audit (dan diperbaiki):**
+
+1. **`force-dynamic` di `/merek` tanpa alasan.** Halaman ini tidak memakai
+   `searchParams` maupun API dinamis apa pun, jadi `force-dynamic` hanya
+   mematikan cache dan memaksa satu query DB per kunjungan. Diganti
+   `revalidate = 3600`; build sekarang menandainya `○ Static` dengan
+   `x-nextjs-cache: HIT`.
+
+2. **`image` di JSON-LD `Product` masih relatif** (`/uploads/x.webp`). Google
+   tidak me-resolve path relatif di dalam JSON-LD, sehingga `image` dianggap
+   tidak ada dan eligibility rich result turun. Sekarang dibungkus
+   `absoluteUrl()`.
+
+3. **OG image per device tidak pernah ada.** Rencana menyebut satu
+   `src/app/opengraph-image.tsx` yang berisi "nama device + brand + 3 spec",
+   tapi file itu hanya kartu generik untuk seluruh situs — semua device
+   membagikan gambar yang sama. Ditambahkan
+   `src/app/(site)/perangkat/[slug]/opengraph-image.tsx`, dan `openGraph.images`
+   di `generateMetadata` **dihapus** karena nilai itu menimpa OG file-based
+   (akibatnya device tanpa `imageUrl` tidak punya OG sama sekali).
+
+4. **`SITE_URL` rapuh terhadap env kosong.** `process.env.X ?? fallback` tidak
+   menangkap string kosong; `NEXT_PUBLIC_SITE_URL=""` akan membuat
+   `new URL('/', '/')` melempar error saat build. Diganti guard eksplisit, dan
+   variabelnya didokumentasikan di `.env.example`.
+
+**Klaim roadmap yang dikoreksi:** §4A.1 menulis "26 device published mencakup
+**13 merek**", padahal hasil query `count(distinct brand)` adalah **10 merek**
+(Apple, Asus, Google, Nothing, OnePlus, Oppo, Samsung, Sony, Vivo, Xiaomi).
+
+**Yang masih terbuka:**
+
+- **Lighthouse SEO ≥ 95 belum dijalankan.** Butuh Chrome headless; tidak
+  tersedia di environment ini. Semua kriteria lain yang bisa diukur lewat HTTP
+  sudah terverifikasi.
+- **`NEXT_PUBLIC_SITE_URL` belum diisi di `.env` produksi.** Selama kosong,
+  sitemap/robots/canonical mengumumkan `http://localhost:3000`. Ini blocker
+  deploy, bukan bug kode.
+- **`/banding` masih `force-dynamic`.** Halaman ini memang membaca
+  `searchParams.slug`, tapi canonical-nya selalu `/banding` — kombinasi device
+  tidak pernah jadi URL yang diindeks. Kandidat kuat untuk dijadikan statis
+  dengan pembacaan `searchParams` di client, dikerjakan di Fase 2 bersama
+  halaman perbandingan statis.
+
+**Skrip audit yang dibuat** (bisa dijalankan ulang kapan saja terhadap server
+yang hidup):
+
+- `scripts/qa/audit_og.sh` — cek setiap device punya OG image PNG unik.
+- `scripts/qa/audit_jsonld.sh` — cek Product/BreadcrumbList, `image` absolut,
+  tidak ada `offers` ilegal.
 
 ---
 

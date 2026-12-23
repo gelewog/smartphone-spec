@@ -17,7 +17,7 @@ export type CompareCategory = {
 };
 
 /**
- * Kategori "Ringkasan" tidak ada di halaman detail (harga & status sudah
+ * Kategori "Ringkasan" tidak ada di halaman detail (status & tahun rilis sudah
  * tampil di hero sana), tetapi justru itu dua alasan utama orang membuka
  * alat perbandingan — jadi ditaruh paling atas.
  */

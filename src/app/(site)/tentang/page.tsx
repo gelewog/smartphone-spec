@@ -1,10 +1,16 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import styles from './page.module.css';
 
-export const metadata = { title: 'Tentang' };
+export const metadata: Metadata = {
+  title: 'Tentang',
+  description:
+    'Tentang SmartSpec — database spesifikasi smartphone terstruktur untuk riset dan perbandingan, dengan data yang bisa difilter dan dibandingkan.',
+  alternates: { canonical: '/tentang' },
+};
 
 const FEATURES = [
-  'Katalog dengan filter server-side: harga, RAM, storage, layar, baterai, 5G, NFC.',
+  'Katalog dengan filter server-side: RAM, storage, layar, baterai, 5G, NFC.',
   'Paginasi 12 perangkat per halaman dengan filter yang tetap terbawa.',
   'Halaman detail spesifikasi lengkap dalam 7 kategori.',
   'Perbandingan sisi-by-sisi hingga 3 perangkat, selisih disorot otomatis.',
@@ -60,8 +66,9 @@ export default function TentangPage() {
 
         <div className={styles.note}>
           <p>
-            Data seed bersifat demonstratif dan tidak dimaksudkan sebagai acuan
-            harga resmi. Harga mengikuti rupiah pada saat data dimasukkan.
+            Data seed bersifat demonstratif. SmartSpec tidak menyediakan data
+            harga — fokus kami adalah spesifikasi teknis yang terstruktur dan
+            bisa dibandingkan.
           </p>
         </div>
       </div>

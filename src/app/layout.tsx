@@ -1,14 +1,37 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import ServiceWorkerRegister from './ServiceWorkerRegister';
+import { SITE_URL } from '@/lib/site-url';
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
     default: 'SmartSpec — Spesifikasi & Perbandingan Smartphone',
     template: '%s — SmartSpec',
   },
   description:
-    'Database spesifikasi smartphone: filter harga, RAM, storage, layar, baterai, 5G dan NFC, lalu bandingkan hingga 3 perangkat berdampingan.',
+    'Database spesifikasi smartphone: filter RAM, storage, layar, baterai, 5G, dan NFC, lalu bandingkan hingga 3 perangkat berdampingan.',
+  // CATATAN: `alternates.canonical` sengaja TIDAK di-set di root layout.
+  // Kalau di-set di sini, Next.js mewariskannya ke SEMUA halaman yang tidak
+  // meng-override — sehingga /panduan, /tentang, /merek, dst. akan mengklaim
+  // canonical "/" dan Google menganggapnya duplikat halaman beranda.
+  // Setiap halaman menetapkan canonical-nya sendiri.
+  openGraph: {
+    type: 'website',
+    locale: 'id_ID',
+    siteName: 'SmartSpec',
+    title: 'SmartSpec — Spesifikasi & Perbandingan Smartphone',
+    description:
+      'Database spesifikasi smartphone terstruktur untuk riset dan perbandingan.',
+    url: SITE_URL,
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'SmartSpec — Spesifikasi & Perbandingan Smartphone',
+    description:
+      'Database spesifikasi smartphone terstruktur untuk riset dan perbandingan.',
+  },
+  robots: { index: true, follow: true },
   manifest: '/manifest.webmanifest',
   applicationName: 'SmartSpec',
   appleWebApp: {

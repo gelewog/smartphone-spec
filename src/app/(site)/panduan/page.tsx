@@ -14,6 +14,7 @@ export const metadata: Metadata = {
   title: 'Panduan',
   description:
     'Cara menggunakan SmartSpec: mencari perangkat, memfilter katalog, membandingkan spesifikasi, dan menyimpan favorit.',
+  alternates: { canonical: '/panduan' },
 };
 
 const STEPS = [

@@ -7,6 +7,7 @@ export const metadata: Metadata = {
   title: 'Dokumentasi API',
   description:
     'API publik SmartSpec: ambil data perangkat smartphone dalam format JSON untuk integrasi dan riset.',
+  alternates: { canonical: '/dokumentasi' },
 };
 
 const SNIPPET = `curl "https://<host-smartshop-anda>/api/devices?slugs=galaxy-s24,iphone-15"`;

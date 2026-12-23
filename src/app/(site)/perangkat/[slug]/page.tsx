@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import styles from './page.module.css';
@@ -10,11 +11,60 @@ import {
   CompareIcon,
 } from '@/components/icons';
 import { brandLogoUrl } from '@/lib/brand-logo';
+import { absoluteUrl } from '@/lib/site-url';
 import { statusBadgeClass } from './status';
 import DeviceGallery from './DeviceGallery';
 import FavoriteButton from './FavoriteButton';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 3600;
+
+export async function generateStaticParams() {
+  const devices = await prisma.device.findMany({
+    where: { visibility: 'published' },
+    select: { slug: true },
+  });
+  return devices.map((device) => ({ slug: device.slug }));
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const device = await prisma.device.findUnique({
+    where: { slug },
+    include: { brand: true },
+  });
+
+  if (!device || device.visibility !== 'published') return {};
+
+  const detail = [
+    device.displaySize != null ? `${device.displaySize}" ${device.displayType ?? ''}`.trim() : null,
+    device.ram != null ? `${device.ram} GB RAM` : null,
+    device.storage != null ? `${device.storage} GB storage` : null,
+    device.batteryCapacity != null ? `${device.batteryCapacity} mAh` : null,
+  ].filter(Boolean).join(', ');
+  const description = `${device.brand.name} ${device.model}: spesifikasi ${detail || 'lengkap'} — layar, chipset, kamera, baterai, konektivitas, dan bodi.`;
+
+  return {
+    title: `${device.brand.name} ${device.model}`,
+    description,
+    alternates: { canonical: `/perangkat/${device.slug}` },
+    openGraph: {
+      type: 'article',
+      title: `${device.brand.name} ${device.model} — SmartSpec`,
+      description,
+      url: absoluteUrl(`/perangkat/${device.slug}`),
+      // `images` sengaja TIDAK diisi di sini. Kalau diisi, nilai ini menimpa
+      // `opengraph-image.tsx` di folder yang sama — akibatnya device tanpa
+      // `imageUrl` tidak punya OG image sama sekali, dan device yang punya
+      // memakai foto produk berukuran sembarang (bukan 1200x630).
+      // Konvensi file-based Next selalu menghasilkan kartu 1200x630 berisi
+      // nama, merek, dan tiga spec utama.
+    },
+  };
+}
 
 function mainCamera(spec: string | null): string | null {
   if (!spec) return null;
@@ -117,8 +167,76 @@ export default async function DeviceDetailPage({
     },
   ];
 
+  // JSON-LD memakai data nyata dari database. `offers` sengaja TIDAK
+  // disertakan: SmartSpec belum punya field harga, dan harga karangan adalah
+  // pelanggaran structured data yang bisa memicu manual action dari Google.
+  //
+  // `additionalProperty` diisi hanya dari field yang benar-benar ada nilainya,
+  // sehingga tidak ada properti kosong yang membingungkan validator.
+  const specProps: { name: string; value: string }[] = [];
+  if (device.displaySize != null) {
+    specProps.push({
+      name: 'Layar',
+      value: `${device.displaySize}"${device.displayType ? ` ${device.displayType}` : ''}`,
+    });
+  }
+  if (device.chipset) specProps.push({ name: 'Chipset', value: device.chipset });
+  if (device.ram != null) specProps.push({ name: 'RAM', value: `${device.ram} GB` });
+  if (device.storage != null) specProps.push({ name: 'Storage', value: `${device.storage} GB` });
+  if (device.batteryCapacity != null) specProps.push({ name: 'Baterai', value: `${device.batteryCapacity} mAh` });
+  if (device.rearCamera) specProps.push({ name: 'Kamera belakang', value: device.rearCamera });
+
+  const productJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: `${device.brand.name} ${device.model}`,
+    brand: { '@type': 'Brand', name: device.brand.name },
+    description: `${device.brand.name} ${device.model} (${device.year}) — spesifikasi lengkap: layar, chipset, kamera, baterai, dan konektivitas.`,
+    // URL absolut wajib: Google tidak me-resolve path relatif di dalam JSON-LD,
+    // sehingga `/uploads/x.webp` diabaikan dan `image` dianggap tidak ada.
+    ...(device.imageUrl ? { image: [absoluteUrl(device.imageUrl)] } : {}),
+    ...(specProps.length > 0
+      ? {
+          additionalProperty: specProps.map((p) => ({
+            '@type': 'PropertyValue',
+            name: p.name,
+            value: p.value,
+          })),
+        }
+      : {}),
+  };
+
+  const breadcrumbJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Beranda', item: absoluteUrl('/') },
+      { '@type': 'ListItem', position: 2, name: 'Katalog', item: absoluteUrl('/katalog') },
+      {
+        '@type': 'ListItem',
+        position: 3,
+        name: device.brand.name,
+        item: absoluteUrl(`/katalog?brand=${device.brand.slug}`),
+      },
+      {
+        '@type': 'ListItem',
+        position: 4,
+        name: device.model,
+        item: absoluteUrl(`/perangkat/${device.slug}`),
+      },
+    ],
+  };
+
   return (
     <div className={styles.page}>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+      />
       <div className={styles.container}>
         <nav className={styles.breadcrumb} aria-label="Breadcrumb">
           <ol>

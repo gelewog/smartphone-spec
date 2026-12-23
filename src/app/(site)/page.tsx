@@ -1,9 +1,18 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import styles from './page.module.css';
 import { prisma } from '@/lib/prisma';
 import { statusLabel } from '@/lib/utils';
+import { absoluteUrl } from '@/lib/site-url';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 3600;
+
+export const metadata: Metadata = {
+  title: 'Spesifikasi & Perbandingan Smartphone',
+  description:
+    'Cari dan bandingkan spesifikasi smartphone terstruktur: RAM, storage, layar, baterai, 5G, dan NFC.',
+  alternates: { canonical: '/' },
+};
 
 /** "50 MP (wide) + 48 MP …" -> "50 MP" */
 function mainCamera(spec: string | null): string | null {
@@ -43,9 +52,25 @@ const QUICK_FILTERS = [
 export default async function HomePage() {
   const { latest, total, brandCount, brands } = await getData();
   const hero = latest[0];
+  const websiteJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: 'SmartSpec',
+    url: absoluteUrl('/'),
+    description: 'Database spesifikasi dan perbandingan smartphone.',
+    potentialAction: {
+      '@type': 'SearchAction',
+      target: `${absoluteUrl('/katalog')}?q={search_term_string}`,
+      'query-input': 'required name=search_term_string',
+    },
+  };
 
   return (
     <div className={styles.home}>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
+      />
       {/* ---------------- hero ---------------- */}
       <section className={styles.hero}>
         <div className={styles.container}>
@@ -58,7 +83,7 @@ export default async function HomePage() {
               </h1>
               <p className={styles.lead}>
                 {total} perangkat dari {brandCount} merek — filter berdasarkan
-                harga, RAM, storage, layar dan baterai, lalu bandingkan hingga 3
+                RAM, storage, layar dan baterai, lalu bandingkan hingga 3
                 perangkat berdampingan.
               </p>
 

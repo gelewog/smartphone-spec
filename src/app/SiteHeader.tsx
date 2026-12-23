@@ -25,28 +25,16 @@ import {
   SearchIcon,
   type IconProps,
 } from '@/components/icons';
+import { NAV_ITEMS as NavItems, isActive } from '@/lib/nav';
 
-const NAV_ITEMS: {
-  href: string;
-  label: string;
-  hint: string;
-  icon: (p: IconProps) => ReactElement;
-}[] = [
-  { href: '/katalog', label: 'Katalog', hint: 'Semua perangkat', icon: CatalogIcon },
-  { href: '/banding', label: 'Bandingkan', hint: 'Hingga 3 perangkat', icon: CompareIcon },
-  { href: '/merek', label: 'Merek', hint: 'Direktori merek', icon: BrandIcon },
-  { href: '/favorit', label: 'Favorit', hint: 'Tersimpan di perangkat ini', icon: HeartIcon },
-  { href: '/panduan', label: 'Panduan', hint: 'Cara pakai SmartSpec', icon: GuideIcon },
-  { href: '/tentang', label: 'Tentang', hint: 'Soal SmartSpec', icon: InfoIcon },
-];
-
-function isActive(pathname: string | null, href: string) {
-  if (!pathname) return false;
-  if (href === '/') return pathname === '/';
-  // Halaman detail perangkat (/perangkat/*) tetap menyalakan pil Katalog.
-  if (href === '/katalog' && pathname.startsWith('/perangkat/')) return true;
-  return pathname === href || pathname.startsWith(href + '/');
-}
+const ICON_BY_KEY: Record<string, (p: IconProps) => ReactElement> = {
+  catalog: CatalogIcon,
+  compare: CompareIcon,
+  brand: BrandIcon,
+  heart: HeartIcon,
+  guide: GuideIcon,
+  info: InfoIcon,
+};
 
 /** Markup kolom pencarian, dipakai versi live (Suspense) maupun fallback. */
 function SearchField({
@@ -480,9 +468,9 @@ export default function SiteHeader() {
 
           <nav className="site-nav" aria-label="Navigasi utama">
             <ul className="nav-list">
-              {NAV_ITEMS.map((item) => {
+              {NavItems.map((item) => {
                 const active = isActive(pathname, item.href);
-                const Icon = item.icon;
+                const Icon = ICON_BY_KEY[item.icon];
                 return (
                   <li key={item.href}>
                     <Link
@@ -595,9 +583,9 @@ export default function SiteHeader() {
 
         <nav aria-label="Navigasi seluler">
           <ul className="drawer-nav-list">
-            {NAV_ITEMS.map((item) => {
+            {NavItems.map((item) => {
               const active = isActive(pathname, item.href);
-              const Icon = item.icon;
+              const Icon = ICON_BY_KEY[item.icon];
               return (
                 <li key={item.href}>
                   <Link

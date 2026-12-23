@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import {
   SearchIcon,
@@ -20,10 +21,11 @@ import {
   statusVariants,
 } from '@/lib/utils';
 import type { Prisma } from '@prisma/client';
+import { absoluteUrl } from '@/lib/site-url';
 import styles from './page.module.css';
 import SortSelect from './SortSelect';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 3600;
 
 const PER_PAGE = 12;
 
@@ -143,6 +145,31 @@ function activeChips(sp: SearchParams, brandName: string) {
   return chips;
 }
 
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParams>;
+}): Promise<Metadata> {
+  const sp = await searchParams;
+  const page = Math.max(1, intParam(sp.page) ?? 1);
+  const hasFilters = Object.entries(sp).some(
+    ([key, value]) => key !== 'page' && value != null && value !== '',
+  );
+  // Faceted URLs are useful for navigation but are not canonical landing pages.
+  // Pagination without filters keeps its own canonical so crawlers can discover
+  // the complete catalog without creating duplicate filter variants.
+  const canonical = hasFilters ? '/katalog' : page > 1 ? `/katalog?page=${page}` : '/katalog';
+  const robots = hasFilters ? { index: false, follow: true } : undefined;
+
+  return {
+    title: page > 1 ? `Katalog smartphone — halaman ${page}` : 'Katalog smartphone',
+    description:
+      'Jelajahi dan filter spesifikasi smartphone berdasarkan RAM, storage, layar, baterai, 5G, dan NFC.',
+    alternates: { canonical },
+    robots,
+  };
+}
+
 export default async function CatalogPage({
   searchParams,
 }: {
@@ -253,11 +280,27 @@ export default async function CatalogPage({
   }
 
   const chips = activeChips(sp, brands.find((b) => b.slug === brand)?.name ?? '');
+  const itemListJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    name: 'Katalog smartphone SmartSpec',
+    numberOfItems: devices.length,
+    itemListElement: devices.map((device, index) => ({
+      '@type': 'ListItem',
+      position: (page - 1) * PER_PAGE + index + 1,
+      url: absoluteUrl(`/perangkat/${device.slug}`),
+      name: `${device.brand.name} ${device.model}`,
+    })),
+  };
   const first = total === 0 ? 0 : (page - 1) * PER_PAGE + 1;
   const last = Math.min(page * PER_PAGE, total);
 
   return (
     <div className={styles.page}>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(itemListJsonLd) }}
+      />
       <div className={styles.container}>
         <nav className={styles.breadcrumb} aria-label="Breadcrumb">
           <ol>
@@ -273,8 +316,8 @@ export default async function CatalogPage({
           <div>
             <h1 className={styles.title}>Katalog smartphone</h1>
             <p className={styles.sub}>
-              {total} perangkat — saring berdasarkan harga, RAM, storage, layar,
-              baterai, dan konektivitas.
+              {total} perangkat — saring berdasarkan RAM, storage, layar, baterai,
+              dan konektivitas.
             </p>
             <p className={styles.compareLink}>
               <Link href="/banding">
@@ -525,7 +568,7 @@ export default async function CatalogPage({
                   Tidak ada perangkat yang cocok
                 </p>
                 <p className={styles.emptySub}>
-                  Longgarkan rentang harga atau hapus beberapa filter.
+                  Longgarkan filter atau hapus beberapa kriteria.
                 </p>
                 <Link href="/katalog" className={styles.emptyBtn}>
                   Reset filter

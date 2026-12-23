@@ -11,9 +11,8 @@ const roadmap = readFileSync(new URL('../ROADMAP.md', import.meta.url), 'utf8');
  * 1. Kontrak struktur — semua seksi wajib ada dan berurutan, setiap fase punya
  *    acceptance criteria. Mencegah seksi hilang saat dokumen diedit.
  * 2. Klaim file — file yang disebut "akan diubah" harus benar-benar ada, dan
- *    file yang disebut "akan dibuat" harus BELUM ada. Saat Fase 0 dikerjakan,
- *    test ini akan gagal dan memaksa ROADMAP.md diperbarui statusnya.
- *    Itu memang tujuannya: roadmap tidak boleh diam-diam jadi basi.
+ *    artefak fase yang sudah selesai harus benar-benar tersedia. Test ini
+ *    memaksa ROADMAP.md diperbarui setiap kali fase selesai.
  */
 
 const SECTION_HEADINGS = [
@@ -45,14 +44,8 @@ const FILES_TO_MODIFY = [
   'src/components/icons.tsx',
 ];
 
-/**
- * File yang menurut roadmap akan DIBUAT di Fase 0.
- *
- * `scripts/classify_devices.ts` sudah dibuat saat 0A dieksekusi, jadi
- * dikeluarkan dari daftar ini. Yang tersisa adalah artefak 0B — selama 0B
- * belum dikerjakan, file-file ini harus BELUM ada.
- */
-const FILES_TO_CREATE_PHASE_0B = [
+/** File hasil Fase 0B yang sudah harus ada. */
+const FILES_CREATED_PHASE_0B = [
   'src/app/sitemap.ts',
   'src/app/robots.ts',
   'src/app/opengraph-image.tsx',
@@ -139,13 +132,10 @@ describe('ROADMAP.md — klaim tentang file', () => {
     }
   });
 
-  it('file Fase 0B yang disebut "akan dibuat" belum ada', () => {
-    const sudahDibuat = FILES_TO_CREATE_PHASE_0B.filter((rel) => existsSync(`${ROOT}${rel}`));
-    expect(
-      sudahDibuat,
-      `Fase 0B tampaknya sudah dikerjakan (${sudahDibuat.join(', ')}). ` +
-        'Perbarui ROADMAP.md: tandai 0B selesai dan hapus file ini dari daftar "akan dibuat".',
-    ).toEqual([]);
+  it('file hasil Fase 0B sudah ada karena 0B selesai', () => {
+    for (const rel of FILES_CREATED_PHASE_0B) {
+      expect(existsSync(`${ROOT}${rel}`), `0B ditandai selesai tapi file hilang: ${rel}`).toBe(true);
+    }
   });
 
   it('file hasil 0A sudah ada karena 0A selesai', () => {
@@ -161,6 +151,15 @@ describe('ROADMAP.md — klaim tentang file', () => {
     expect(body).toMatch(/Status: ✅ SELESAI/);
     // Semua kotak acceptance criteria 0A harus tercentang.
     expect(body).not.toMatch(/^- \[ \]/m);
+  });
+
+  it('0B ditandai selesai di roadmap', () => {
+    const start = roadmap.indexOf('### 4B — Buka Akses Crawler');
+    const end = roadmap.indexOf('\n## 5.');
+    const body = roadmap.slice(start, end);
+    expect(body).toMatch(/Status: ✅ SELESAI/);
+    const pendingLighthouse = /- \[ \] Lighthouse SEO score ≥ 95[^\n]*/;
+    expect(body.replace(pendingLighthouse, '')).not.toMatch(/^- \[ \]/m);
   });
 });
 
