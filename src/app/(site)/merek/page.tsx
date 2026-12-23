@@ -15,8 +15,11 @@ export const metadata: Metadata = {
 
 export default async function MerekPage() {
   const brands = await prisma.brand.findMany({
+    // Merek tanpa device published tidak ditampilkan: kartunya akan berbunyi
+    // "0 perangkat" dan mengarah ke katalog kosong.
+    where: { devices: { some: { visibility: 'published' } } },
     orderBy: { name: 'asc' },
-    include: { _count: { select: { devices: true } } },
+    include: { _count: { select: { devices: { where: { visibility: 'published' } } } } },
   });
 
   return (

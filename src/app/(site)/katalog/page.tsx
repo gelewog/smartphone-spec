@@ -162,7 +162,10 @@ export default async function CatalogPage({
   const has5g = boolParam(sp.has5g);
   const hasNfc = boolParam(sp.hasNfc);
 
-  const where: Prisma.DeviceWhereInput = {};
+  // Hanya perangkat published yang boleh muncul di katalog. Filter ini masuk
+  // ke `where` dasar sehingga otomatis berlaku untuk count, paginasi, dan
+  // groupBy opsi filter di bawah.
+  const where: Prisma.DeviceWhereInput = { visibility: 'published' };
   if (q) {
     where.OR = [
       { model: { contains: q, mode: 'insensitive' } },
@@ -205,7 +208,10 @@ export default async function CatalogPage({
   const page = clampPage(sp.page, totalPages);
 
   const [brands, devices, ramGroups, storageGroups] = await Promise.all([
-    prisma.brand.findMany({ orderBy: { name: 'asc' } }),
+    prisma.brand.findMany({
+      where: { devices: { some: { visibility: 'published' } } },
+      orderBy: { name: 'asc' },
+    }),
     prisma.device.findMany({
       where,
       orderBy: [orderBy, { model: 'asc' }],
@@ -214,8 +220,16 @@ export default async function CatalogPage({
       take: PER_PAGE,
     }),
     // Nilai filter diambil dari data nyata agar tidak ada opsi yang mustahil.
-    prisma.device.groupBy({ by: ['ram'], where: { ram: { not: null } } }),
-    prisma.device.groupBy({ by: ['storage'], where: { storage: { not: null } } }),
+    // Dibatasi ke device published supaya dropdown tidak menawarkan RAM yang
+    // hanya dimiliki perangkat arsip.
+    prisma.device.groupBy({
+      by: ['ram'],
+      where: { visibility: 'published', ram: { not: null } },
+    }),
+    prisma.device.groupBy({
+      by: ['storage'],
+      where: { visibility: 'published', storage: { not: null } },
+    }),
   ]);
 
   const ramOptions = ramGroups

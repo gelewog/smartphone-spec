@@ -48,7 +48,8 @@ export async function GET(request: Request) {
   }
 
   const devices = await prisma.device.findMany({
-    where: { slug: { in: slugs } },
+    // Varian draft dan device arsip tidak diekspos lewat API publik.
+    where: { slug: { in: slugs }, visibility: 'published' },
     select: SELECT,
   });
 

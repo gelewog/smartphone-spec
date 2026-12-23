@@ -245,6 +245,8 @@ setengahnya duplikat dan setengahnya ponsel tahun 2003.
 
 ### 4A — Karantina & Bersihkan Dataset
 
+**Status: ✅ SELESAI (23 Desember 2026).** Lihat §4A.1 untuk catatan eksekusi.
+
 Ini pekerjaan yang paling tidak menyenangkan tapi paling berdampak.
 
 **Langkah:**
@@ -284,11 +286,78 @@ lengkap, dan semuanya modern (2022+).
 > Itu memang tujuannya. 40 halaman berkualitas mengalahkan 122 halaman yang 60%-nya sampah.
 
 **Acceptance criteria 0A:**
-- [ ] Field `visibility` + `variantOfId` ada di schema dan ter-migrate
-- [ ] Script klasifikasi jalan dan menghasilkan laporan
-- [ ] Semua query publik memfilter `visibility = 'published'`
-- [ ] Tidak ada device `published` dengan `batteryCapacity` atau `ram` null
-- [ ] Build sukses, test sukses
+- [x] Field `visibility` + `variantOfId` ada di schema dan ter-migrate
+- [x] Script klasifikasi jalan dan menghasilkan laporan
+- [x] Semua query publik memfilter `visibility = 'published'`
+- [x] Tidak ada device `published` dengan `batteryCapacity` atau `ram` null
+- [x] Build sukses, test sukses
+
+### 4A.1 — Catatan Eksekusi 0A
+
+Dikerjakan 23 Desember 2026. Angka di bawah adalah hasil nyata, bukan estimasi.
+
+**Hasil klasifikasi 122 device:**
+
+| Visibility | Jumlah | Keterangan |
+|---|---|---|
+| `published` | **26** | Model modern dengan nama & slug bersih |
+| `draft` | **35** | Varian storage/wilayah/edisi dari 26 model induk |
+| `archived` | **61** | Seluruh device tahun ≤ 2005 (PDA/ponsel pra-smartphone) |
+
+26 device published mencakup 13 merek: Apple, Asus, Google, Nothing, OnePlus,
+Oppo, Samsung, Sony, Vivo, Xiaomi. Rentang 2022–2026.
+
+**Temuan penting saat eksekusi (tidak ada di rencana awal):**
+
+1. **Pemenang varian tetap punya slug sampah.** Rencana awal hanya memilih satu
+   pemenang per grup, tapi pemenang itu masih bernama
+   `xiaomi-redmi-a5-4g-premium-edition-dual-sim-td-lte-in-128gb-25028rn03i-xiaomi-serenity`.
+   Mempublikasikan URL itu tidak menyelesaikan apa pun. Script diubah agar
+   pemenang **di-rename** ke model + slug kanonik
+   (`xiaomi-redmi-a5-4g`) dalam transaksi yang sama. Validasi tabrakan slug
+   dijalankan sebelum menyentuh database: 26 slug kanonik, 0 tabrakan.
+
+2. **Kolom `price` orphan berisi 57 nilai.** `prisma db push` memperingatkan
+   penghapusan kolom `price` yang tidak ada di `schema.prisma`. Isinya campuran
+   4 mata uang tanpa penanda (129 EUR / 11499 INR / 2299000 IDR / 2599 CNY),
+   sehingga tidak bisa dipakai. Data di-backup ke
+   `scripts/qa/backup_price_2026-12-23.csv` sebelum kolom di-drop. Fase 1
+   (schema harga) harus mulai dari nol, bukan dari kolom ini.
+
+3. **Transaksi Prisma timeout.** 122 update sekuensial melewati batas 5 detik
+   transaksi interaktif dan rollback penuh. Diperbaiki dengan dua fase
+   (rename pemenang dulu, baru `variantOf` connect — karena relasi menunjuk
+   lewat slug) + batch paralel 25 per batch + timeout 120 detik.
+
+4. **`Redmi Note 13 Pro+` kehilangan tanda `+`.** `slugify` membuang `+`
+   sehingga slug menjadi `xiaomi-redmi-note-13-pro` — bertabrakan dengan model
+   non-plus. Sekarang `+` dipetakan ke `-plus`.
+
+**File yang dibuat:**
+- `scripts/classify_devices.ts` — klasifikasi + rename, `--dry-run` default,
+  `--apply` untuk menulis. Menulis laporan CSV ke `scripts/qa/`.
+
+**File yang diubah:** `prisma/schema.prisma` (field + index),
+`src/app/(site)/page.tsx`, `src/app/(site)/katalog/page.tsx`,
+`src/app/(site)/merek/page.tsx`, `src/app/(site)/banding/page.tsx`,
+`src/app/(site)/perangkat/[slug]/page.tsx`, `src/app/api/devices/route.ts`,
+`src/app/api/search/suggest/route.ts`.
+
+**Keputusan desain yang diambil:**
+
+- **`draft` → 404, bukan halaman `noindex`.** Varian duplikat tidak punya
+  halaman publik sama sekali. Baris tetap tersimpan di database untuk Fase 1
+  (pemilih kapasitas storage di halaman induk). Ini lebih aman daripada
+  merender 35 halaman duplikat yang harus dikelola `noindex`-nya satu per satu.
+- **Merek tanpa device published disembunyikan** dari beranda dan `/merek`,
+  agar tidak ada kartu "0 perangkat" yang mengarah ke katalog kosong.
+- **Opsi filter RAM/storage di katalog** ikut dibatasi ke `published`, supaya
+  dropdown tidak menawarkan nilai yang hanya dimiliki perangkat arsip.
+
+**Efek yang harus diterima:** situs kini menampilkan 26 perangkat, bukan 122.
+Ini konsekuensi yang sudah diperkirakan di rencana ("situs akan tampak lebih
+kecil"). 26 halaman bersih lebih baik daripada 122 halaman yang 79%-nya
+arsip atau duplikat.
 
 ### 4B — Buka Akses Crawler
 

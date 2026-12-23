@@ -22,6 +22,20 @@ model Device {
   brandId       String
   brand         Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
   model         String
+  /**
+   * Status publikasi halaman perangkat.
+   * - `published` — tampil di katalog, sitemap, dan bisa diindeks crawler.
+   * - `draft`     — varian duplikat dari device lain; halaman tetap bisa
+   *                 diakses lewat slug langsung tapi tidak masuk listing,
+   *                 tidak masuk sitemap, dan `noindex`.
+   * - `archived`  — data lama/tidak relevan (mis. PDA pra-2006); tidak
+   *                 ditampilkan sama sekali di permukaan publik.
+   */
+  visibility    String   @default("published")
+  /** Menunjuk ke device induk bila baris ini varian (storage/wilayah/edisi). */
+  variantOfId   String?
+  variantOf     Device?  @relation("DeviceVariant", fields: [variantOfId], references: [id], onDelete: SetNull)
+  variants      Device[] @relation("DeviceVariant")
   year          Int
   status        String   @default("released") // released | upcoming | discontinued
   imageUrl      String?
@@ -79,6 +93,7 @@ model Device {
 
   @@index([brandId])
   @@index([year])
+  @@index([visibility])
   @@index([ram])
   @@index([storage])
   @@index([batteryCapacity])

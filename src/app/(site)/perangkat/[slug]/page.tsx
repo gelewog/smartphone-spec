@@ -33,7 +33,12 @@ export default async function DeviceDetailPage({
     include: { brand: true },
   });
 
-  if (!device) notFound();
+  // Hanya device `published` yang punya halaman publik. `archived` (data
+  // pra-smartphone) dan `draft` (varian duplikat) → 404, bukan redirect,
+  // supaya crawler menghapusnya dari indeks alih-alih mengikuti rantai
+  // pengalihan. Baris draft tetap tersimpan untuk kebutuhan Fase 1
+  // (pemilih kapasitas storage pada halaman induk).
+  if (!device || device.visibility !== 'published') notFound();
 
   const categories = buildSpecCategories(device);
   const badge = statusBadgeClass(device.status);
@@ -49,7 +54,11 @@ export default async function DeviceDetailPage({
 
   // Perangkat lain dari merek yang sama.
   const sameBrand = await prisma.device.findMany({
-    where: { brandId: device.brandId, NOT: { id: device.id } },
+    where: {
+      brandId: device.brandId,
+      NOT: { id: device.id },
+      visibility: 'published',
+    },
     take: 4,
     include: { brand: true },
     orderBy: { year: 'desc' },

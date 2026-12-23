@@ -25,6 +25,7 @@ export async function GET(request: Request) {
 
   const devices = await prisma.device.findMany({
     where: {
+      visibility: 'published',
       OR: [
         { model: { contains: q, mode: 'insensitive' } },
         { slug: { contains: q, mode: 'insensitive' } },

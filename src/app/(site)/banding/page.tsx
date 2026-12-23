@@ -28,6 +28,7 @@ export default async function BandingPage({
   const requestedSlugs = Array.from(new Set(rawSlugs.filter(Boolean)));
 
   const allDevices = await prisma.device.findMany({
+    where: { visibility: 'published' },
     orderBy: [{ brand: { name: 'asc' } }, { model: 'asc' }],
     // Hanya kolom yang dipakai pemilih; payload RSC tetap ringan saat
     // katalog tumbuh.
@@ -35,7 +36,9 @@ export default async function BandingPage({
   });
 
   const selected = await prisma.device.findMany({
-    where: { slug: { in: requestedSlugs } },
+    // Varian draft tetap bisa dibuka lewat URL langsung, tapi tidak boleh
+    // masuk alat perbandingan — isinya duplikat dan membingungkan.
+    where: { slug: { in: requestedSlugs }, visibility: 'published' },
     include: { brand: true },
   });
 

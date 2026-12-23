@@ -15,15 +15,19 @@ function mainCamera(spec: string | null): string | null {
 async function getData() {
   const [latest, total, brandCount, brands] = await Promise.all([
     prisma.device.findMany({
+      where: { visibility: 'published' },
       take: 8,
       orderBy: [{ year: 'desc' }, { model: 'asc' }],
       include: { brand: true },
     }),
-    prisma.device.count(),
-    prisma.brand.count(),
+    prisma.device.count({ where: { visibility: 'published' } }),
+    // Hanya merek yang punya minimal satu device published — kalau tidak,
+    // halaman merek menampilkan kartu dengan "0 perangkat".
+    prisma.brand.count({ where: { devices: { some: { visibility: 'published' } } } }),
     prisma.brand.findMany({
+      where: { devices: { some: { visibility: 'published' } } },
       orderBy: { name: 'asc' },
-      include: { _count: { select: { devices: true } } },
+      include: { _count: { select: { devices: { where: { visibility: 'published' } } } } },
     }),
   ]);
   return { latest, total, brandCount, brands };
