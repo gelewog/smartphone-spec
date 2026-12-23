@@ -1,0 +1,1770 @@
+/* ============================================================
+   Admin CMS — styles
+   Semua warna/spasi memakai token dari globals.css.
+   ============================================================ */
+
+/* ---------- Login ---------- */
+
+.authWrap {
+  min-height: 70vh;
+  display: grid;
+  place-items: center;
+  padding: var(--sp-8) var(--container-pad);
+}
+
+.authCard {
+  width: 100%;
+  max-width: 420px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  padding: var(--sp-8);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.authHead {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.authMark {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-md);
+  background: var(--btn-grad);
+  color: var(--on-accent);
+}
+
+.authTitle {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+.authHint {
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 0;
+}
+
+.authField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.authField label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.authInput {
+  height: 48px;
+  padding: 0 var(--sp-4);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 16px;
+  width: 100%;
+}
+
+.authInput:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+.authError {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius-sm);
+  background: var(--danger-soft);
+  border: 1px solid var(--danger);
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* ---------- Tombol ---------- */
+
+.btnPrimary,
+.btnGhost,
+.btnDanger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-height: 40px;
+  padding: 0 var(--sp-4);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 150ms ease, border-color 150ms ease,
+    color 150ms ease, box-shadow 150ms ease;
+}
+
+.btnPrimary {
+  background: var(--btn-grad);
+  color: var(--on-accent);
+  border: 1px solid transparent;
+  box-shadow: 0 6px 16px -12px var(--accent-glow);
+}
+
+.btnPrimary:hover {
+  background: var(--btn-grad-hover);
+  color: var(--on-accent);
+  text-decoration: none;
+}
+
+.btnGhost {
+  background: var(--surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+}
+
+.btnGhost:hover {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+  background: var(--surface-hover);
+  text-decoration: none;
+}
+
+.btnDanger {
+  background: var(--surface);
+  color: var(--danger);
+  border: 1px solid var(--border-strong);
+  min-height: 34px;
+  padding: 0 var(--sp-3);
+  font-size: 13px;
+}
+
+.btnDanger:hover {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.btnPrimary:focus-visible,
+.btnGhost:focus-visible,
+.btnDanger:focus-visible,
+.menuBtn:focus-visible,
+.logoutBtn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.btnPrimary[disabled],
+.btnGhost[disabled],
+.btnDanger[disabled],
+.logoutBtn[disabled] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ---------- Shell ---------- */
+
+.shell {
+  display: flex;
+  align-items: flex-start;
+  gap: 0;
+  /* Admin tidak punya header publik — shell memenuhi seluruh viewport. */
+  min-height: 100vh;
+}
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  flex: 0 0 248px;
+  width: 248px;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-4) var(--sp-3) var(--sp-4);
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  z-index: 50;
+}
+
+.sidebarHead {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-2) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: var(--sp-2);
+}
+
+.sidebarMark {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.sidebarTitle {
+  display: block;
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+
+.sidebarSub {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.navLabel {
+  margin: var(--sp-3) var(--sp-2) var(--sp-1);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.navLink {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 40px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.navLink:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.navLink:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.navLinkActive,
+.navLinkActive:hover {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 650;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.navIcon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.sidebarFoot {
+  margin-top: auto;
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--border);
+}
+
+.logoutBtn {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  min-height: 40px;
+  padding: 0 var(--sp-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease,
+    border-color 150ms ease;
+}
+
+.logoutBtn:hover {
+  background: var(--danger-soft);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.backdrop {
+  display: none;
+}
+
+/* ---------- Konten ---------- */
+
+.content {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.topbar {
+  display: none;
+}
+
+.contentInner {
+  padding: var(--sp-6) var(--container-pad) var(--sp-16);
+  max-width: 1120px;
+}
+
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+}
+
+.pageHead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.pageTitle {
+  margin: 0 0 4px;
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.pageSub {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.pageActions {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+/* ---------- Banner ---------- */
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* ---------- Statistik ---------- */
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.statLabel {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.statValue {
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.statHint {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* ---------- Panel ---------- */
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.panelHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-4) var(--sp-3);
+}
+
+.panelTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.panelCount {
+  font-size: 13px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-2);
+  padding: 0 var(--sp-4) var(--sp-4);
+}
+
+.searchWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.searchIcon {
+  position: absolute;
+  left: var(--sp-3);
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.searchInput {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 var(--sp-3) 0 38px;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 15px;
+}
+
+.searchInput::placeholder {
+  color: var(--text-muted);
+}
+
+.select {
+  min-height: 42px;
+  padding: 0 var(--sp-3);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.searchInput:focus,
+.select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+/* ---------- Tabel ---------- */
+
+.tableWrap {
+  overflow-x: auto;
+  border-top: 1px solid var(--border);
+}
+
+.table {
+  width: 100%;
+  min-width: 620px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-raised);
+  padding: var(--sp-3) var(--sp-4);
+  text-align: left;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.table tbody td {
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+  color: var(--text-primary);
+}
+
+.table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.table tbody tr:hover td {
+  background: var(--surface-hover);
+}
+
+.actionsCol {
+  text-align: right !important;
+  width: 1%;
+  white-space: nowrap;
+}
+
+.deviceCell {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.thumb {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  /* contain, bukan cover: gambar produk kini transparan dan tidak boleh
+     dipotong tepinya di daftar admin. */
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--img-bg);
+}
+
+.thumbEmpty {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-raised);
+  color: var(--text-muted);
+}
+
+.deviceText {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.modelLink {
+  font-weight: 600;
+  color: var(--text-primary);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modelLink:hover {
+  color: var(--accent-strong);
+  text-decoration: underline;
+}
+
+.brandName {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.numeric {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.rowActions {
+  display: flex;
+  gap: var(--sp-2);
+  justify-content: flex-end;
+  align-items: center;
+}
+
+/* ---------- Kartu (mobile) ---------- */
+
+.cards {
+  display: none;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+}
+
+.card {
+  display: flex;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.card:last-child {
+  border-bottom: none;
+}
+
+.cardBody {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.cardMeta {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.cardActions {
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+/* ---------- Empty state ---------- */
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-12) var(--sp-4);
+  text-align: center;
+  border-top: 1px solid var(--border);
+}
+
+.emptyIcon {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.emptyTitle {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.emptyText {
+  margin: 0;
+  max-width: 46ch;
+  font-size: 14px;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+/* ---------- Brand list (/admin/merek) ---------- */
+
+.brandGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+  border-top: 1px solid var(--border);
+}
+
+.brandCard {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+  text-decoration: none;
+  color: var(--text-primary);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.brandCard:hover {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-sm);
+  text-decoration: none;
+}
+
+.brandInitial {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.brandMeta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.brandTitle {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.brandCount {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+/* ---------- Responsif ---------- */
+
+@media (min-width: 640px) {
+  .filters {
+    grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
+  }
+
+  .stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 900px) {
+  .pageHead {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+  }
+
+  .pageActions {
+    flex-shrink: 0;
+  }
+
+  .contentInner {
+    padding: var(--sp-8) var(--sp-8) var(--sp-16);
+  }
+}
+
+@media (max-width: 899px) {
+  .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    height: 100%;
+    width: 268px;
+    flex-basis: 268px;
+    transform: translateX(-100%);
+    transition: transform 200ms ease;
+    box-shadow: var(--shadow-lg);
+    z-index: 90;
+    padding-top: var(--sp-6);
+  }
+
+  .sidebar[data-open='true'] {
+    transform: translateX(0);
+  }
+
+  .backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    border: none;
+    padding: 0;
+    background: var(--overlay-bg);
+    -webkit-backdrop-filter: blur(2px);
+    backdrop-filter: blur(2px);
+    cursor: pointer;
+  }
+
+  .topbar {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    position: sticky;
+    top: var(--header-h);
+    z-index: 40;
+    padding: var(--sp-2) var(--container-pad);
+    background: var(--overlay-bg);
+    border-bottom: 1px solid var(--border);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+
+  .menuBtn {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text-primary);
+    cursor: pointer;
+  }
+
+  .menuBtn:hover {
+    border-color: var(--accent);
+    color: var(--accent-strong);
+  }
+
+  .topbarTitle {
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--text-primary);
+    text-decoration: none;
+  }
+
+  .contentInner {
+    padding: var(--sp-4) var(--sp-3) var(--sp-16);
+  }
+
+  .panelHead {
+    padding: var(--sp-4) var(--sp-3) var(--sp-3);
+  }
+
+  .filters {
+    padding: 0 var(--sp-3) var(--sp-3);
+  }
+}
+
+@media (max-width: 719px) {
+  .tableWrap {
+    display: none;
+  }
+
+  .cards {
+    display: block;
+  }
+}
+
+/* ---------- Pengaturan (/admin/pengaturan) ---------- */
+
+.settingList {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border);
+}
+
+.settingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.settingRow:last-child {
+  border-bottom: none;
+}
+
+.settingName {
+  margin: 0 0 2px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.settingDesc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.settingDesc code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 1px 5px;
+}
+
+@media (max-width: 639px) {
+  .settingRow {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* ---------- Import phonedb (/admin/scrape) ---------- */
+
+.scEyebrow {
+  margin: 0 0 var(--sp-1);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent-strong);
+}
+
+/* Isi panel yang tidak memakai tabel/kisi: beri padding + garis atas. */
+.scPanelBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+  border-top: 1px solid var(--border);
+}
+
+/* ---------- Bar progres ---------- */
+
+.scProgress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.scProgressTrack {
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.scProgressFill {
+  height: 100%;
+  min-width: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--btn-grad);
+  transition: width 400ms ease;
+}
+
+.scProgressMeta {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+/* ---------- Kisi formulir ---------- */
+
+.scGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-4);
+  align-items: start;
+}
+
+.scCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.scCardHead {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+}
+
+.scCardIcon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.scCardTitle {
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text-primary);
+}
+
+.scCardDesc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+/* ---------- Formulir ---------- */
+
+.scForm {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--sp-3);
+  align-items: end;
+}
+
+.scFormBatch {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-3);
+  align-items: end;
+}
+
+.scFormBatch > button {
+  grid-column: 1 / -1;
+  justify-content: center;
+}
+
+.scField {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.scFieldLabel {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.scInput {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 var(--sp-3);
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.scInput::placeholder {
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 14px;
+}
+
+.scInput:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+/* ---------- Spinner tombol ---------- */
+
+.scSpinner {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  animation: sc-spin 700ms linear infinite;
+}
+
+@keyframes sc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scSpinner {
+    animation-duration: 2s;
+  }
+
+  .scProgressFill {
+    transition: none;
+  }
+}
+
+/* ---------- Notifikasi ---------- */
+
+.scNotice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.scNotice > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.scNoticeOk {
+  border-color: var(--success);
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.scNoticeErr {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.scNoticeInfo {
+  border-color: var(--border-strong);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+}
+
+/* ---------- Lencana status ---------- */
+
+/* ---------- Kartu statistik ---------- */
+
+.scStatTop {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.scStatIcon {
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+}
+
+/* ---------- Pratinjau rentang ---------- */
+
+.scPreview {
+  margin: 0;
+  padding: var(--sp-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-primary);
+}
+
+.scPreview strong {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.scMuted {
+  color: var(--text-secondary);
+}
+
+/* ---------- Hasil batch ---------- */
+
+.scResultCard:last-child {
+  border-bottom: none;
+}
+
+/* ---------- Ajakan batch berikutnya ---------- */
+
+/* ---------- Responsif halaman scraper ---------- */
+
+@media (min-width: 900px) {
+  .scGrid {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  }
+}
+
+@media (min-width: 640px) {
+}
+
+@media (max-width: 719px) {
+}
+
+@media (max-width: 519px) {
+  .scForm {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .scFormBatch {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Kartu statistik di dalam panel: latar sedikit terangkat agar tidak
+   terlihat seperti kartu di dalam kartu. */
+.scPanelBody .stat {
+  padding: var(--sp-3);
+  background: var(--surface-raised);
+  border-radius: var(--radius-md);
+}
+
+/* ============================================================
+   Konsol scraping live (/admin/scrape)
+   Prinsip (mengacu riset UX dashboard realtime):
+   - hierarki jelas: status > metrik > progres > feed
+   - perubahan ditandai animasi halus (<=300ms), bukan warna saja
+   - status selalu punya label teks, tidak hanya warna
+   - data freshness (durasi/clock) selalu terlihat
+   ============================================================ */
+
+.scConsole {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+
+.scConsoleHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(
+    180deg,
+    var(--surface-raised),
+    var(--surface)
+  );
+}
+
+.scConsoleTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.scConsoleTitle h2 {
+  margin: 0;
+}
+
+.scConsoleState {
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.scConsoleActions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: 12px;
+}
+
+/* Titik status: berdenyut hanya saat job berjalan. */
+.scLiveDot {
+  width: 9px;
+  height: 9px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.scLiveDotOn {
+  background: var(--success);
+  box-shadow: 0 0 0 0 var(--success);
+  animation: scPulse 2s ease-out infinite;
+}
+
+.scLiveDotOff {
+  background: var(--border-strong);
+}
+
+@keyframes scPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(15, 138, 74, 0.5);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(15, 138, 74, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(15, 138, 74, 0);
+  }
+}
+
+/* ---------- Metrik ---------- */
+
+.scMetrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+  gap: 1px;
+  background: var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.scMetric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface);
+}
+
+.scMetricLabel {
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.scMetricValue {
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+  line-height: 1.2;
+}
+
+.scMetricOf {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.scLiveOkText {
+  color: var(--success);
+}
+
+.scLiveFailText {
+  color: var(--danger);
+}
+
+/* ---------- Progres ---------- */
+
+.scConsole .scProgress {
+  padding: var(--sp-3) var(--sp-4) var(--sp-2);
+}
+
+/* Saat berjalan, isi bar diberi kilau bergerak sebagai penanda aktivitas. */
+.scProgressLive {
+  position: relative;
+  overflow: hidden;
+}
+
+.scProgressLive::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.45),
+    transparent
+  );
+  animation: scSheen 1.6s linear infinite;
+}
+
+@keyframes scSheen {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* ---------- Feed ---------- */
+
+.scFeedWrap {
+  max-height: 460px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--border);
+}
+
+.scFeed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.scFeedRow {
+  display: grid;
+  grid-template-columns: 118px 62px minmax(0, 1fr) 48px;
+  align-items: start;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  animation: scRowIn 220ms ease-out;
+}
+
+.scFeedRow:last-child {
+  border-bottom: none;
+}
+
+.scFeedRowActive {
+  background: var(--accent-softer);
+}
+
+@keyframes scRowIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.scFeedPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+
+.scLiveRun {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  border-color: var(--accent-soft);
+}
+
+.scLiveOk {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.scLiveSkip {
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+}
+
+.scLiveMiss {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.scLiveFail {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.scDot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+.scDotPulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+  animation: scBlink 1.1s ease-in-out infinite;
+}
+
+@keyframes scBlink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.scFeedId {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  padding-top: 2px;
+}
+
+.scFeedBody {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.scFeedLabel {
+  font-weight: 550;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.scFeedMsg {
+  font-size: 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.scFeedTime {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  text-align: right;
+  padding-top: 2px;
+}
+
+/* ---------- Thumbnail gallery di feed ---------- */
+
+.scThumbs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.scThumb {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  animation: scThumbIn 260ms ease-out;
+}
+
+@keyframes scThumbIn {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.scThumbMore {
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 4px;
+  border-radius: var(--radius-xs);
+  border: 1px dashed var(--border-strong);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+/* Placeholder gambar yang sedang diunduh. */
+.scThumbPending {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border);
+  background: linear-gradient(
+    90deg,
+    var(--surface-hover) 25%,
+    var(--surface-raised) 37%,
+    var(--surface-hover) 63%
+  );
+  background-size: 300% 100%;
+  animation: scShimmer 1.3s ease-in-out infinite;
+}
+
+@keyframes scShimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+.scThumbCount {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  padding-left: 2px;
+}
+
+/* ---------- Kosong ---------- */
+
+.scEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-12) var(--sp-6);
+  text-align: center;
+}
+
+.scEmptyIcon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  margin-bottom: var(--sp-1);
+}
+
+.scEmptyTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.scEmptyText {
+  margin: 0;
+  max-width: 42ch;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+/* ---------- Kaki konsol ---------- */
+
+.scConsoleFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  padding: var(--sp-2) var(--sp-4);
+  border-top: 1px solid var(--border);
+  background: var(--surface-raised);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.scConsoleFoot strong {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+/* ---------- Responsif konsol ---------- */
+
+@media (max-width: 639px) {
+  .scFeedRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'pill time'
+      'body body';
+    row-gap: 6px;
+    padding: var(--sp-3) var(--sp-4);
+  }
+
+  .scFeedPill {
+    grid-area: pill;
+    justify-self: start;
+  }
+
+  .scFeedId {
+    display: none;
+  }
+
+  .scFeedBody {
+    grid-area: body;
+  }
+
+  .scFeedTime {
+    grid-area: time;
+    justify-self: end;
+    text-align: right;
+  }
+
+  .scMetrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .scMetric {
+    padding: var(--sp-2) var(--sp-3);
+  }
+
+  .scMetricValue {
+    font-size: 16px;
+  }
+
+  .scFeedWrap {
+    max-height: 380px;
+  }
+}
+
+/* Hormati preferensi gerak minimal: matikan animasi dekoratif. */
+@media (prefers-reduced-motion: reduce) {
+  .scLiveDotOn,
+  .scDotPulse,
+  .scThumbPending,
+  .scProgressLive::after,
+  .scFeedRow,
+  .scThumb {
+    animation: none;
+  }
+}

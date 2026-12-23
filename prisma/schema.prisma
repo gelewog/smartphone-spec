@@ -1,0 +1,87 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Brand {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  slug      String   @unique
+  devices   Device[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Device {
+  id            String   @id @default(cuid())
+  slug          String   @unique
+  brandId       String
+  brand         Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  model         String
+  year          Int
+  status        String   @default("released") // released | upcoming | discontinued
+  imageUrl      String?
+  /** Seluruh gambar perangkat (utama + gallery), relatif ke /uploads/. */
+  images        String[] @default([])
+  colors        String?
+  /** ID perangkat di phonedb.net (null bila diinput manual). */
+  phonedbId     Int?     @unique
+
+  // Display
+  displaySize    Float?
+  displayType    String?
+  displayResolution String?
+  displayRefreshRate Int?
+  displayProtection String?
+
+  // Platform
+  chipset String?
+  cpu     String?
+  gpu     String?
+  os      String?
+
+  // Memory
+  ram               Int?
+  storage           Int?
+  storageExpandable Boolean @default(false)
+  cardSlot          String?
+
+  // Camera
+  rearCamera     String?
+  rearCameraSpec String?
+  frontCamera    String?
+  video          String?
+
+  // Battery
+  batteryCapacity Int?
+  charging        String?
+
+  // Comms
+  wifi            String?
+  bluetooth       String?
+  usb             String?
+  nfc             Boolean @default(false)
+  has5g           Boolean @default(false)
+  sim             String?
+  waterResistance String?
+
+  // Body
+  dimensions String?
+  weight     Int?
+  build      String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([brandId])
+  @@index([year])
+  @@index([ram])
+  @@index([storage])
+  @@index([batteryCapacity])
+  @@index([has5g])
+  @@index([nfc])
+}
