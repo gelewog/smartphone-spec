@@ -124,6 +124,68 @@ def parse_specs(h):
     return out
 
 
+def parse_price(h):
+    """Ambil harga + MATA UANGNYA dari halaman detail.
+
+    Kenapa terpisah dari `parse_specs()`: di HTML phonedb.net, baris "Price"
+    hanya berisi angka ("1949"), sedangkan kode mata uangnya ada di <tr>
+    BERIKUTNYA ("GBP"). `parse_specs()` hanya menyimpan pasangan label->nilai
+    pada baris yang sama, jadi mata uangnya selalu hilang — dan harga tanpa
+    mata uang tidak bisa dipakai: 1949 GBP dan 1949 IDR berbeda 300x.
+
+    Mengembalikan dict:
+      {"amount": 1949.0, "currency": "GBP", "raw": "1949 GBP"}
+    atau None bila perangkat tidak mencantumkan harga sama sekali (umum untuk
+    perangkat lama — bukan kegagalan, jadi tidak dianggap error).
+    """
+    rows = re.findall(r"<tr>(.*?)</tr>", h, re.S)
+    for i, row in enumerate(rows):
+        m = re.search(r"<strong>\s*Price\s*</strong>", row, re.I)
+        if not m:
+            continue
+
+        # Nilai baris ini = angkanya.
+        tds = re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)
+        if not tds:
+            continue
+        amount_txt = re.sub(r"<[^>]+>", " ", tds[-1])
+        amount_txt = re.sub(r"\s+", " ", html.unescape(amount_txt)).strip()
+        amount_m = re.search(r"\d[\d\s.,]*", amount_txt)
+        if not amount_m:
+            continue
+
+        # Kode mata uang ada di baris setelahnya. Pindai maksimum 2 baris ke
+        # depan: satu baris pembungkus kosong kadang disisipkan.
+        currency = ""
+        for nxt in rows[i + 1:i + 3]:
+            cells = re.findall(r"<td[^>]*>(.*?)</td>", nxt, re.S)
+            for cell in cells:
+                txt = re.sub(r"<[^>]+>", " ", cell)
+                txt = re.sub(r"\s+", " ", html.unescape(txt)).strip()
+                cm = re.fullmatch(r"([A-Z]{3})", txt)
+                if cm:
+                    currency = cm.group(1)
+                    break
+            if currency:
+                break
+
+        raw_amount = amount_m.group(0).strip()
+        # "1,949" / "1 949" -> 1949. Koma diperlakukan sebagai pemisah ribuan.
+        try:
+            amount = float(re.sub(r"[^0-9.]", "", raw_amount.replace(",", "")))
+        except ValueError:
+            continue
+        if amount <= 0:
+            continue
+
+        return {
+            "amount": amount,
+            "currency": currency,
+            "raw": (raw_amount + (" " + currency if currency else "")).strip(),
+        }
+    return None
+
+
 def find_images(h):
     """Semua gambar di halaman detail (utama + gallery), urut tanpa duplikat."""
     imgs = re.findall(r'src="(img/[^"]+\.(?:jpg|jpeg|png))"', h)
@@ -206,6 +268,8 @@ def scrape_by_id(device_id):
         "device_url": url,
         "title": name,
         "specs": specs,
+        # Harga + mata uang. None = perangkat tidak mencantumkan harga.
+        "price": parse_price(h),
     }
     imgs = find_images(h)
     rec["images"] = imgs

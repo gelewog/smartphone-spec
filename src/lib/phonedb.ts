@@ -25,6 +25,24 @@ export interface ScrapeDeviceDetail extends ScrapeDevicePreview {
   mapped: MappedDevice;
 }
 
+/**
+ * Harga retail yang tercantum di phonedb.net, LENGKAP dengan mata uangnya.
+ *
+ * Kenapa mata uang wajib ikut: di HTML phonedb.net, baris "Price" hanya berisi
+ * angka ("1949") dan kode mata uangnya ada di <tr> BERIKUTNYA ("GBP").
+ * `parseSpecTable()` menyimpan pasangan label->nilai per baris, jadi baris
+ * mata uang (yang sel labelnya kosong) selalu dibuang — harga tersimpan tanpa
+ * satuan, dan 1949 GBP terbaca sama dengan 1949 IDR padahal beda ~300x.
+ */
+export interface DevicePrice {
+  /** Angka harga apa adanya dari sumber, tanpa konversi. */
+  amount: number;
+  /** Kode ISO-4217, mis. "GBP". String kosong bila sumber tidak mencantumkannya. */
+  currency: string;
+  /** Teks asli gabungan, mis. "1949 GBP" — untuk audit. */
+  raw: string;
+}
+
 export interface MappedDevice {
   model: string;
   year: number;
@@ -55,6 +73,8 @@ export interface MappedDevice {
   waterResistance: string | null;
   dimensions: string | null;
   weight: number | null;
+  /** Harga + mata uang; null bila perangkat tidak mencantumkan harga. */
+  price: DevicePrice | null;
 }
 
 import https from "node:https";
@@ -248,6 +268,66 @@ function parseSpecTable(html: string): Record<string, string> {
     specs[label] = value;
   }
   return specs;
+}
+
+/**
+ * Ambil harga BESERTA mata uangnya dari HTML halaman detail.
+ *
+ * `parseSpecTable()` tidak bisa dipakai untuk ini: ia mengabaikan sel yang
+ * labelnya kosong, dan baris mata uang memang punya sel label kosong. Di sini
+ * baris dipindai berurutan, lalu kode mata uang dicari di baris-baris
+ * setelahnya.
+ *
+ * Mengembalikan `null` bila perangkat tidak mencantumkan harga — kondisi normal
+ * untuk perangkat lama, bukan kegagalan.
+ */
+export function parsePrice(html: string): DevicePrice | null {
+  const rows = html.match(/<tr[^>]*>[\s\S]*?<\/tr>/g) ?? [];
+
+  for (let i = 0; i < rows.length; i++) {
+    const cells = rows[i]!.match(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g) ?? [];
+    if (cells.length < 2) continue;
+
+    // Label harga dikenali dari TEKS sel pertama, bukan dari tag pembungkusnya.
+    // Bentuk nyata di phonedb.net memakai <strong>Price</strong>, tapi sebagian
+    // halaman (dan fixture) hanya memakai <td>Price</td>; menuntut <strong>
+    // membuat harga pada halaman itu diam-diam terlewat.
+    const label = stripTags(cells[0] ?? "").replace(/:$/, "").trim();
+    if (!/^price$/i.test(label)) continue;
+
+    const amountTxt = stripTags(cells[cells.length - 1] ?? "");
+    const amountM = amountTxt.match(/\d[\d\s.,]*/);
+    if (!amountM) continue;
+
+    // Kode mata uang bisa berada di dua tempat, dan keduanya nyata:
+    //   1. INLINE  — "<td>200 USD</td>" (fixture lama, beberapa halaman)
+    //   2. BARIS TERPISAH — baris "Price" berisi "1949", baris berikutnya "GBP"
+    //      (bentuk yang dipakai mayoritas halaman phonedb.net)
+    let currency = amountTxt.match(/\b([A-Z]{3})\b/)?.[1] ?? "";
+
+    for (const nxt of currency ? [] : rows.slice(i + 1, i + 3)) {
+      for (const cell of nxt.match(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/g) ?? []) {
+        const txt = stripTags(cell);
+        const cm = txt.match(/^([A-Z]{3})$/);
+        if (cm) {
+          currency = cm[1]!;
+          break;
+        }
+      }
+      if (currency) break;
+    }
+
+    const rawAmount = amountM[0]!.trim();
+    const amount = Number(rawAmount.replace(/,/g, "").replace(/[^0-9.]/g, ""));
+    if (!Number.isFinite(amount) || amount <= 0) continue;
+
+    return {
+      amount,
+      currency,
+      raw: `${rawAmount}${currency ? ` ${currency}` : ""}`.trim(),
+    };
+  }
+  return null;
 }
 
 function firstOf(specs: Record<string, string>, keys: string[]): string | null {
@@ -506,7 +586,7 @@ export async function fetchDeviceById(id: number): Promise<ScrapeDeviceDetail | 
     ...preview,
     imageUrl,
     specs,
-    mapped: mapDevice(preview, specs, imageUrl, imageUrls),
+    mapped: mapDevice(preview, specs, imageUrl, imageUrls, parsePrice(html)),
   };
 }
 
@@ -515,6 +595,9 @@ export function mapDevice(
   specs: Record<string, string>,
   imageUrl: string | null,
   imageUrls: string[] = [],
+  // Harga dioper terpisah (bukan dibaca dari `specs`) karena mata uangnya
+  // berada di baris tabel yang berbeda — lihat `parsePrice()`.
+  price: DevicePrice | null = null,
 ): MappedDevice {
   const dims =
     firstOf(specs, ["Dimensions"]) ??
@@ -584,6 +667,7 @@ export function mapDevice(
       firstOf(specs, ["Protection from liquids", "Ingress Protection:"]) ?? null,
     dimensions: dims,
     weight: toInt(firstOf(specs, ["Mass", "Weight"])),
+    price,
   };
 }
 

@@ -10,6 +10,7 @@ import {
   parseDetailName,
   parseDetailSlug,
   parseDetailImage,
+  parsePrice,
   resetLatestDeviceIdCache,
   type ScrapeDevicePreview,
 } from "../src/lib/phonedb";
@@ -402,5 +403,67 @@ describe("cache findLatestDeviceId", () => {
     resetLatestDeviceIdCache();
     await findLatestDeviceId();
     expect(listFetchCount(fetchSpy)).toBe(2);
+  });
+});
+
+/**
+ * Harga: ANGKA + MATA UANG.
+ *
+ * Kenapa ini diuji terpisah: `parseSpecTable()` menyimpan pasangan label->nilai
+ * per baris, sedangkan di phonedb.net kode mata uang berada di <tr> BERIKUTNYA
+ * dengan sel label kosong — jadi baris itu selalu dibuang dan harga tersimpan
+ * tanpa satuan. Harga tanpa mata uang tidak bisa dipakai: 1949 GBP dan 1949 IDR
+ * berbeda sekitar 300x, dan tanpa kode mata uang keduanya terlihat sama.
+ */
+describe("parsePrice", () => {
+  // Bentuk mayoritas halaman phonedb.net: mata uang di baris terpisah.
+  const SPLIT_CURRENCY = `
+<table>
+<tr>
+  <td><strong>Price</strong><img src="icons/10x10/info_gray.gif"></td>
+  <td><a id="datasheet_item_id500"></a>1949</td>
+</tr>
+<tr>
+  <td></td>
+  <td><a id="datasheet_item_id499"></a>GBP<img src="icons/10x10/info_gray.gif"></td>
+</tr>
+</table>`;
+
+  it("mengambil harga DAN mata uang dari baris terpisah", () => {
+    expect(parsePrice(SPLIT_CURRENCY)).toEqual({
+      amount: 1949,
+      currency: "GBP",
+      raw: "1949 GBP",
+    });
+  });
+
+  it("mengambil mata uang inline bila ditulis di sel yang sama", () => {
+    expect(parsePrice("<tr><td>Price</td><td>200 USD</td></tr>")).toEqual({
+      amount: 200,
+      currency: "USD",
+      raw: "200 USD",
+    });
+  });
+
+  it("menangani harga desimal", () => {
+    const html = "<tr><td>Price</td><td>2279.99</td></tr><tr><td></td><td>CAD</td></tr>";
+    expect(parsePrice(html)).toEqual({
+      amount: 2279.99,
+      currency: "CAD",
+      raw: "2279.99 CAD",
+    });
+  });
+
+  it("tidak mengarang harga bila perangkat tidak mencantumkannya", () => {
+    // Perangkat lama (Compaq, Toshiba) memang tanpa harga. Harus null, bukan 0
+    // dan bukan error — pemanggil membedakan "tidak ada data" dari "gratis".
+    expect(parsePrice("<tr><td>Released</td><td>2003</td></tr>")).toBeNull();
+    expect(parsePrice("")).toBeNull();
+  });
+
+  it("mengenali label walau tanpa tag <strong>", () => {
+    // Sebagian halaman hanya memakai <td>Price</td>. Menuntut <strong> membuat
+    // harga di halaman itu diam-diam terlewat tanpa gejala apa pun.
+    expect(parsePrice("<tr><td>Price</td><td>500 EUR</td></tr>")?.amount).toBe(500);
   });
 });

@@ -45,3 +45,6 @@ defined.txt
 
 # screenshot verifikasi di root (regenerable, ~11MB)
 /shot-*.png
+# bytecode python (regenerable)
+__pycache__/
+*.pyc

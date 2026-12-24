@@ -149,9 +149,19 @@ export async function importMappedDevice(
     canonicalName: canonicalName || undefined,
     /** Daftar varian sebagai JSON array string. */
     variantNames: variantNames.length > 0 ? variantNames : undefined,
-    /** Harga belum diisi — manual via admin CMS. */
+    /**
+     * Harga disimpan APA ADANYA beserta mata uangnya, TIDAK dikonversi.
+     *
+     * `priceIdr` sengaja tetap null: sumbernya RRP negara pertama terbit
+     * (GBP/CAD/JPY/...), dan menyalinnya ke kolom Rupiah akan menghasilkan
+     * angka salah tanpa terlihat salah. Konversi dilakukan terpisah dengan
+     * kurs yang tercatat, sehingga bisa diaudit dan diperbaiki.
+     */
+    priceAmount: m.price ? m.price.amount : null,
+    priceCurrency: m.price?.currency || null,
+    priceSource: m.price ? 'phonedb' : null,
     priceIdr: null,
-    priceUpdatedAt: null,
+    priceUpdatedAt: m.price ? new Date() : null,
   };
 
   let deviceSlug = deviceSlugBase;

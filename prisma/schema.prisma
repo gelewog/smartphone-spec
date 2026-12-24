@@ -17,40 +17,46 @@ model Brand {
 }
 
 model Device {
-  id            String   @id @default(cuid())
-  slug          String   @unique
-  brandId       String
-  brand         Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  model         String
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  brandId     String
+  brand       Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  model       String
   /**
    * Status publikasi halaman perangkat.
    * - `published` — tampil di katalog, sitemap, dan bisa diindeks crawler.
    * - `draft`     — varian duplikat dari device lain; halaman tetap bisa
-   *                 diakses lewat slug langsung tapi tidak masuk listing,
-   *                 tidak masuk sitemap, dan `noindex`.
+   * diakses lewat slug langsung tapi tidak masuk listing,
+   * tidak masuk sitemap, dan `noindex`.
    * - `archived`  — data lama/tidak relevan (mis. PDA pra-2006); tidak
-   *                 ditampilkan sama sekali di permukaan publik.
+   * ditampilkan sama sekali di permukaan publik.
    */
-  visibility    String   @default("published")
-  /** Menunjuk ke device induk bila baris ini varian (storage/wilayah/edisi). */
-  variantOfId   String?
-  variantOf     Device?  @relation("DeviceVariant", fields: [variantOfId], references: [id], onDelete: SetNull)
-  variants      Device[] @relation("DeviceVariant")
-  year          Int
-  status        String   @default("released") // released | upcoming | discontinued
-  imageUrl      String?
-  /** Seluruh gambar perangkat (utama + gallery), relatif ke /uploads/. */
-  images        String[] @default([])
-  colors        String?
-  /** ID perangkat di phonedb.net (null bila diinput manual). */
-  phonedbId     Int?     @unique
+  visibility  String   @default("published")
+  /**
+   * Menunjuk ke device induk bila baris ini varian (storage/wilayah/edisi).
+   */
+  variantOfId String?
+  variantOf   Device?  @relation("DeviceVariant", fields: [variantOfId], references: [id], onDelete: SetNull)
+  variants    Device[] @relation("DeviceVariant")
+  year        Int
+  status      String   @default("released") // released | upcoming | discontinued
+  imageUrl    String?
+  /**
+   * Seluruh gambar perangkat (utama + gallery), relatif ke /uploads/.
+   */
+  images      String[] @default([])
+  colors      String?
+  /**
+   * ID perangkat di phonedb.net (null bila diinput manual).
+   */
+  phonedbId   Int?     @unique
 
   // Display
-  displaySize    Float?
-  displayType    String?
-  displayResolution String?
+  displaySize        Float?
+  displayType        String?
+  displayResolution  String?
   displayRefreshRate Int?
-  displayProtection String?
+  displayProtection  String?
 
   // Platform
   chipset String?
@@ -89,14 +95,40 @@ model Device {
   build      String?
 
   // Harga & Kanonisasi (Fase 1)
-  /** Harga retail resmi dalam Rupiah (nullable = belum ada data). */
-  priceIdr   Decimal? @map("price_idr")
-  /** Waktu terakhir harga diverifikasi/diupdate. */
+  /**
+   * Harga yang tercantum di sumber, APA ADANYA — angka + mata uang aslinya.
+   * Kenapa tidak langsung diisi ke `priceIdr`: phonedb.net mencantumkan harga
+   * RRP untuk negara pertama kali perangkat terbit, dan mata uangnya berbeda
+   * tiap perangkat (GBP, CAD, JPY, ...). Menyalin "1949 GBP" ke kolom Rupiah
+   * menghasilkan harga yang salah ~300x tanpa terlihat salah. Konversi ke IDR
+   * dilakukan terpisah, dengan kurs yang tercatat.
+   */
+  priceAmount   Decimal? @map("price_amount") @db.Decimal(14, 2)
+  /**
+   * Kode ISO-4217 mata uang `priceAmount`, mis. "GBP".
+   */
+  priceCurrency String?  @map("price_currency")
+  /**
+   * Asal harga, mis. "phonedb" atau "manual".
+   */
+  priceSource   String?  @map("price_source")
+
+  /**
+   * Harga retail resmi dalam Rupiah (nullable = belum ada data).
+   */
+  priceIdr       Decimal?  @map("price_idr")
+  /**
+   * Waktu terakhir harga diverifikasi/diupdate.
+   */
   priceUpdatedAt DateTime? @map("price_updated_at")
-  /** Nama ringkas kanonik device, mis. "Xiaomi Redmi A5 4G" (tanpa Edition/Wilayah/Storage). */
-  canonicalName String? @map("canonical_name")
-  /** Daftar varian storage/wilayah/edisi sebagai JSON array, mis. ["Premium Edition IN", "Standard EU"]. */
-  variantNames Json? @map("variant_names")
+  /**
+   * Nama ringkas kanonik device, mis. "Xiaomi Redmi A5 4G" (tanpa Edition/Wilayah/Storage).
+   */
+  canonicalName  String?   @map("canonical_name")
+  /**
+   * Daftar varian storage/wilayah/edisi sebagai JSON array, mis. ["Premium Edition IN", "Standard EU"].
+   */
+  variantNames   Json?     @map("variant_names")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -110,4 +142,5 @@ model Device {
   @@index([has5g])
   @@index([nfc])
   @@index([priceIdr])
+  @@index([priceCurrency])
 }
