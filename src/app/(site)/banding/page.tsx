@@ -12,6 +12,10 @@ export const metadata = {
   description:
     'Bandingkan spesifikasi hingga 3 smartphone berdampingan. Baris yang berbeda disorot otomatis, hasilnya bisa diunduh sebagai CSV atau JSON.',
   alternates: { canonical: '/banding' },
+  // Halaman ini membaca `?slug=` — isinya berbeda untuk setiap kombinasi query
+  // string yang tak terbatas, jadi tidak boleh masuk indeks. Versi yang layak
+  // diindeks ada di `/banding/[pair]` (satu URL per pasangan, ada teks asli).
+  robots: { index: false, follow: true },
 };
 
 export default async function BandingPage({

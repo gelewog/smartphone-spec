@@ -12,6 +12,7 @@ import {
 } from '@/components/icons';
 import { brandLogoUrl } from '@/lib/brand-logo';
 import { absoluteUrl } from '@/lib/site-url';
+import { getPairsForDevice } from '@/lib/compare-data';
 import { statusBadgeClass } from './status';
 import DeviceGallery from './DeviceGallery';
 import FavoriteButton from './FavoriteButton';
@@ -113,6 +114,10 @@ export default async function DeviceDetailPage({
     include: { brand: true },
     orderBy: { year: 'desc' },
   });
+
+  // Halaman perbandingan statis yang memuat perangkat ini — internal link
+  // dua arah antara detail dan perbandingan, bukan hanya dari detail ke alat.
+  const comparePairs = await getPairsForDevice(device.slug, 4);
 
   const quickSpecs: {
     icon: keyof typeof SPEC_CATEGORY_ICONS;
@@ -413,8 +418,37 @@ export default async function DeviceDetailPage({
         </div>
 
         {/* ---------------------------- related ---------------------------- */}
-        {(sameBrand.length > 0) && (
+        {(comparePairs.length > 0 || sameBrand.length > 0) && (
           <section className={styles.related}>
+            {comparePairs.length > 0 && (
+              <div className={styles.relatedBlock}>
+                <div className={styles.relatedHead}>
+                  <h2 className={styles.relatedTitle}>Bandingkan dengan</h2>
+                  <Link href="/banding">Alat perbandingan</Link>
+                </div>
+                <ul className={styles.relatedGrid}>
+                  {comparePairs.map((pair) => {
+                    // Tampilkan perangkat LAIN sebagai nama tautan — pengunjung
+                    // sudah tahu sedang melihat perangkat apa.
+                    const other = pair.a.slug === device.slug ? pair.b : pair.a;
+                    return (
+                      <li key={pair.slug}>
+                        <Link
+                          href={`/banding/${pair.slug}`}
+                          className={styles.relatedCard}
+                        >
+                          <span className={styles.relatedBrand}>
+                            {other.brand.name}
+                          </span>
+                          <span className={styles.relatedModel}>{other.model}</span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+
             {sameBrand.length > 0 && (
               <div className={styles.relatedBlock}>
                 <div className={styles.relatedHead}>
