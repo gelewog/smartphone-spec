@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import styles from './admin.module.css';
-import { deleteDeviceAction } from './actions';
+import { deleteDeviceAction, bulkUpdatePricesAction } from './actions';
 
 export interface DeviceRow {
   id?: string;
@@ -14,6 +14,8 @@ export interface DeviceRow {
   imageUrl: string | null;
   has5g?: boolean;
   brand: { name: string };
+  /** Harga dalam Rupiah (nullable). */
+  priceIdr?: number | null;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -46,6 +48,10 @@ export default function DeviceList({
   const [query, setQuery] = useState('');
   const [brand, setBrand] = useState('');
   const [status, setStatus] = useState('');
+  /** {deviceId: rawPriceString} — input field tidak terkontrol langsung */
+  const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [saveMsg, setSaveMsg] = useState('');
 
   const brands = useMemo(
     () => Array.from(new Set(devices.map((d) => d.brand.name))).sort(),
@@ -64,6 +70,41 @@ export default function DeviceList({
 
   const rows = compact ? devices : filtered;
   const isFiltered = !compact && rows.length !== devices.length;
+
+  /** Inline handler untuk bulk save harga — akses closure state langsung. */
+  async function handleSavePrices() {
+    const entries = rows
+      .filter((d) => d.id)
+      .map((d) => ({
+        deviceId: d.id!,
+        priceIdr: Number(priceDrafts[d.id!]?.replace(/[^0-9]/g, '')) || null,
+      }));
+
+    const filled = entries.filter((e) => e.priceIdr && e.priceIdr > 0);
+    if (filled.length === 0) return;
+
+    setSaving(true);
+    try {
+      const res = await bulkUpdatePricesAction(null, (() => {
+        const fd = new FormData();
+        fd.set('entries', JSON.stringify(filled));
+        return fd;
+      })());
+      if (res.error) {
+        setSaveMsg(`Error: ${res.error}`);
+      } else {
+        setSaveMsg(`${res.updated} harga berhasil disimpan.`);
+        // Reset drafts
+        const cleared: Record<string, string> = {};
+        rows.forEach((d) => { if (d.id) cleared[d.id] = ''; });
+        setPriceDrafts(cleared);
+      }
+    } catch {
+      setSaveMsg('Gagal menyimpan harga.');
+    } finally {
+      setSaving(false);
+    }
+  }
 
   return (
     <>
@@ -184,6 +225,7 @@ export default function DeviceList({
                 <tr>
                   <th scope="col">Perangkat</th>
                   <th scope="col">Tahun</th>
+                  <th scope="col">Harga</th>
                   <th scope="col">Status</th>
                   <th scope="col" className={styles.actionsCol}>
                     Aksi
@@ -232,6 +274,16 @@ export default function DeviceList({
                       </div>
                     </td>
                     <td className={styles.numeric}>{d.year}</td>
+                    <td className={styles.priceCell}>
+                      <PriceInput
+                        deviceId={d.id ?? ''}
+                        currentPrice={d.priceIdr ?? null}
+                        value={priceDrafts[d.id ?? ''] ?? ''}
+                        onChange={(val) =>
+                          setPriceDrafts((prev) => ({ ...prev, [d.id ?? '']: val }))
+                        }
+                      />
+                    </td>
                     <td>
                       <StatusBadge status={d.status} />
                     </td>
@@ -254,6 +306,24 @@ export default function DeviceList({
               </tbody>
             </table>
           </div>
+
+          {/* Tombol simpan harga massal */}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 'var(--sp-4)' }}>
+            <button
+              type="button"
+              className={styles.btnPrimary}
+              disabled={saving}
+              onClick={handleSavePrices}
+            >
+              {saving ? 'Menyimpan…' : '💾 Simpan Semua Harga'}
+            </button>
+          </div>
+
+          {saveMsg && (
+            <div role="status" aria-live="polite" style={{ color: 'var(--accent-strong)', fontSize: '14px', marginTop: 'var(--sp-2)' }}>
+              {saveMsg}
+            </div>
+          )}
 
           {/* Kartu — tampil di layar < 720px */}
           <ul className={styles.cards}>
@@ -335,5 +405,57 @@ function DeleteButton({ id, label }: { id?: string; label?: string }) {
         Hapus
       </button>
     </form>
+  );
+}
+
+/* ---------- Price Input (inline editing) ---------- */
+
+function formatIdr(n: number | null): string {
+  if (n == null || n === 0) return '';
+  return n.toLocaleString('id-ID');
+}
+
+function PriceInput({
+  deviceId,
+  currentPrice,
+  value,
+  onChange,
+}: {
+  deviceId: string;
+  currentPrice: number | null;
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  // Tampilkan harga yang sudah ada jika user belum mengetik apa pun
+  const display = value || (currentPrice ? formatIdr(currentPrice) : '—');
+  const isFilled = value.trim() !== '' && Number(value) > 0;
+
+  return (
+    <>
+      {!isFilled && currentPrice != null && currentPrice > 0 ? (
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text-secondary)' }}>
+          Rp {display}
+        </span>
+      ) : (
+        <input
+          type="text"
+          inputMode="numeric"
+          placeholder="—"
+          value={value}
+          onChange={(e) => onChange(e.target.value.replace(/[^0-9]/g, ''))}
+          style={{
+            width: '120px',
+            padding: '4px 8px',
+            background: 'var(--bg)',
+            border: '1px solid var(--border-strong)',
+            borderRadius: 'var(--radius-sm)',
+            color: isFilled ? 'var(--text-primary)' : 'var(--text-muted)',
+            fontSize: '13px',
+            fontFamily: 'var(--font-mono)',
+          }}
+          title={`Masukkan harga untuk ${deviceId}`}
+        />
+      )}
+    </>
   );
 }

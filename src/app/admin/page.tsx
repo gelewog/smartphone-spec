@@ -27,6 +27,7 @@ export default async function AdminPage() {
           year: d.year,
           status: d.status,
           imageUrl: d.imageUrl,
+          priceIdr: d.priceIdr?.toNumber() ?? null,
           brand: { name: d.brand.name },
         }))}
         brands={brands.map((b) => ({ id: b.id, name: b.name }))}

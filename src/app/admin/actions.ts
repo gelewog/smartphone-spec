@@ -329,3 +329,62 @@ export async function scrapeOneAction(
     return { error: e instanceof Error ? e.message : 'Gagal mengimpor perangkat.' };
   }
 }
+
+/* ============ Harga & Kanonisasi (Fase 1) ============ */
+
+interface BulkPriceEntry {
+  deviceId: string;
+  priceIdr: number | null;
+}
+
+/** Update harga massal — menerima array {deviceId, priceIdr}. */
+export async function bulkUpdatePricesAction(
+  _prev: unknown,
+  formData: FormData,
+): Promise<{ error?: string; updated: number }> {
+  await requireAuth();
+
+  const entriesRaw = str(formData.get('entries'));
+  if (!entriesRaw) return { updated: 0 };
+
+  let entries: BulkPriceEntry[];
+  try {
+    entries = JSON.parse(entriesRaw) as BulkPriceEntry[];
+  } catch {
+    return { error: 'Data harga tidak valid.', updated: 0 };
+  }
+
+  if (entries.length === 0) return { updated: 0 };
+
+  // Validasi device IDs exist
+  const ids = entries.map(e => e.deviceId).filter(Boolean);
+  if (ids.length === 0) return { updated: 0 };
+
+  const now = new Date();
+  let updated = 0;
+
+  for (const entry of entries) {
+    if (!entry.deviceId) continue;
+    const priceValue = typeof entry.priceIdr === 'number' && Number.isFinite(entry.priceIdr)
+      ? entry.priceIdr
+      : null;
+
+    try {
+      await prisma.device.update({
+        where: { id: entry.deviceId },
+        data: {
+          priceIdr: priceValue,
+          priceUpdatedAt: priceValue !== null ? now : null,
+        },
+      });
+      updated += 1;
+    } catch {
+      // Abaikan device yang mungkin sudah dihapus
+    }
+  }
+
+  revalidatePath('/admin');
+  revalidatePath('/katalog');
+  revalidatePath('/banding');
+  return { updated };
+}

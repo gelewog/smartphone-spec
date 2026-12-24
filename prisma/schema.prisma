@@ -88,6 +88,16 @@ model Device {
   weight     Int?
   build      String?
 
+  // Harga & Kanonisasi (Fase 1)
+  /** Harga retail resmi dalam Rupiah (nullable = belum ada data). */
+  priceIdr   Decimal? @map("price_idr")
+  /** Waktu terakhir harga diverifikasi/diupdate. */
+  priceUpdatedAt DateTime? @map("price_updated_at")
+  /** Nama ringkas kanonik device, mis. "Xiaomi Redmi A5 4G" (tanpa Edition/Wilayah/Storage). */
+  canonicalName String? @map("canonical_name")
+  /** Daftar varian storage/wilayah/edisi sebagai JSON array, mis. ["Premium Edition IN", "Standard EU"]. */
+  variantNames Json? @map("variant_names")
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -99,4 +109,5 @@ model Device {
   @@index([batteryCapacity])
   @@index([has5g])
   @@index([nfc])
+  @@index([priceIdr])
 }
