@@ -465,11 +465,14 @@ server produksi lokal (`npm run build && npm start`), bukan asumsi.
 - **`NEXT_PUBLIC_SITE_URL` belum diisi di `.env` produksi.** Selama kosong,
   sitemap/robots/canonical mengumumkan `http://localhost:3000`. Ini blocker
   deploy, bukan bug kode.
-- **`/banding` masih `force-dynamic`.** Halaman ini memang membaca
+- **`/banding` masih `force-dynamic`.** ~~Halaman ini memang membaca
   `searchParams.slug`, tapi canonical-nya selalu `/banding` — kombinasi device
   tidak pernah jadi URL yang diindeks. Kandidat kuat untuk dijadikan statis
   dengan pembacaan `searchParams` di client, dikerjakan di Fase 2 bersama
-  halaman perbandingan statis.
+  halaman perbandingan statis.~~
+  **✅ Selesai di Fase 2 §6.1.** `/banding` tetap `force-dynamic` (itu memang
+  sifatnya sebagai alat interaktif) tapi sekarang `noindex`. Kombinasi device
+  yang layak diindeks mendapat URL statis sendiri di `/banding/[pair]`.
 
 **Skrip audit yang dibuat** (bisa dijalankan ulang kapan saja terhadap server
 yang hidup):
@@ -591,6 +594,8 @@ halaman tipis.
 
 ### 6.1 Halaman Perbandingan Statis
 
+**Status: ✅ SELESAI (6.1 saja — 6.2–6.4 belum)**
+
 **Sekarang:** `/banding?slug=a&slug=b&slug=c` — satu halaman, query string, tidak bisa di-ranking.
 
 **Target:** `/banding/[pair]/page.tsx` dengan slug seperti `xiaomi-redmi-note-13-pro-vs-poco-x6-pro`.
@@ -614,57 +619,171 @@ Membuat semuanya = ribuan halaman thin content yang bisa memicu penalti.
 **Halaman `/banding` yang sekarang** tetap dipertahankan sebagai tool interaktif,
 tapi tambahkan `noindex` karena isinya dinamis per query.
 
+#### Yang benar-benar dibangun (6.1)
+
+| Artefak | Isi |
+|---|---|
+| `src/lib/compare-pair.ts` | Logika murni: 30 field, pengelompokan, hitungan selisih, kalimat verdict, ambang indexability |
+| `src/lib/compare-data.ts` | Query Prisma + resolusi slug (termasuk `-vs-` di dalam slug perangkat) |
+| `src/app/(site)/banding/[pair]/page.tsx` | Halaman statis: SSG, JSON-LD, internal link, redirect kanonis |
+| `src/app/(site)/banding/page.tsx` | Tool interaktif, sekarang `noindex` |
+| `src/app/sitemap.ts` | +313 URL pasangan, dari fungsi yang sama dengan `generateStaticParams` |
+| `src/app/(site)/perangkat/[slug]/page.tsx` | Section "Bandingkan dengan" (4 pasangan paling relevan) |
+| `scripts/qa/audit_compare.sh` | Audit 6 pemeriksaan terhadap server hidup |
+| `tests/compare-pair.test.ts` | 35 test |
+
+**Hasil terukur (dataset sekarang, 26 device published):**
+- Pasangan lolos ambang: **313** (82 sesama merek, 231 lintas merek) — di bawah plafon 400
+- Ditolak: **12** pasangan, semuanya nyaris identik (0–3 selisih) — varian regional Xiaomi
+- Build: 313 halaman SSG, seluruhnya 200
+- Audit: 6/6 lolos
+
+**Ambang yang dipakai** (terverifikasi terhadap data, bukan tebakan):
+- Sesama merek: minimal **4** field berbeda
+- Lintas merek: minimal **6** field berbeda
+- Plafon **400** halaman; pasangan sesama merek diprioritaskan saat memotong
+
+**Koreksi terhadap rencana awal di atas:**
+1. **"Verdict berbasis harga" tidak bisa dikerjakan.** Schema belum punya field harga
+   (itu Fase 1). Verdict sekarang berbasis spesifikasi. Menambah kalimat harga
+   tanpa data harga = mengarang, dan itu pelanggaran structured data.
+2. **"Rentang harga yang sama" tidak bisa dipakai** sebagai kriteria pemilihan
+   pasangan, alasan sama. Penggantinya: jarak tahun rilis + kedekatan jumlah
+   perbedaan terhadap titik ideal (`pairRelevance`) — ini juga yang membuat
+   internal link memilih kompetitor sekelas, bukan HP murah.
+3. **Kriteria #3 (pasangan yang sering dibuka) belum aktif** karena tracking
+   `views` baru ada di Fase 1. Sekarang daftar ditentukan murni dari isi.
+4. **Sitemap bertingkat (§6.4) belum dikerjakan.** 345 URL masih di bawah ambang
+   ~500, dan satu sitemap masih valid. Akan dipecah saat facet landing menambah URL.
+
+**Catatan implementasi yang tidak terlihat dari daftar fitur:**
+- Slug pasangan **kanonis** (slug perangkat diurutkan menaik), dan `b-vs-a`
+  di-redirect 307 ke `a-vs-b`. Tanpa ini setiap pasangan punya dua URL.
+- `x-vs-x` → 404, bukan halaman perbandingan diri sendiri.
+- Slug perangkat boleh mengandung `-vs-`, jadi pemisah dicoba di setiap posisi
+  lalu diverifikasi ke database (bukan diasumsikan satu posisi).
+- Pasangan di bawah ambang **tetap bisa dibuka** (tautan pengguna tidak boleh
+  mati) tapi `noindex` — bukan 404, karena taat link lebih penting daripada
+  kesempurnaan indeks.
+
 ### 6.2 Facet Landing Pages
 
-Halaman statis yang menjawab query kebutuhan, bukan query nama produk:
+Halaman statis yang menjawab query kebutuhan, bukan query nama produk.
 
-```
-/hp/5g                        → "HP 5G Terbaik 2026 — Daftar & Harga"
-/hp/ram-8gb                   → "HP RAM 8GB Terbaik — Daftar & Harga"
-/hp/baterai-6000mah           → "HP Baterai 6000mAh Terbaik"
-/hp/harga-di-bawah-3-juta     → "HP di Bawah 3 Juta Terbaik 2026"
-/hp/kamera-terbaik            → "HP Kamera Terbaik 2026"
-/hp/gaming                    → "HP Gaming Terbaik 2026"
-/hp/nfc                       → "HP NFC Murah Terbaik"
-/hp/storage-256gb             → "HP Storage 256GB Terbaik"
-```
+**Status: ✅ SELESAI** — 8 facet dibangun, semuanya prerendered saat build.
 
-Setiap halaman butuh **konten asli**, bukan cuma grid produk:
-- Intro 150–250 kata yang menjawab query
-- Grid device yang match (dari query DB)
-- Kriteria pemilihan ("kenapa HP ini masuk daftar")
-- FAQ 3–5 pertanyaan (dengan JSON-LD `FAQPage`)
-- Update terakhir
+| Rute | Judul | Perangkat |
+|---|---|---|
+| `/hp/5g` | HP 5G Terbaik 2026 — Daftar Lengkap & Spesifikasi | 14 |
+| `/hp/nfc` | HP dengan NFC Terbaik — Daftar & Spesifikasi | 14 |
+| `/hp/ram-8gb` | HP RAM 8GB Terbaik — Daftar & Spesifikasi | 15 |
+| `/hp/storage-256gb` | HP Storage 256GB Terbaik — Daftar & Spesifikasi | 12 |
+| `/hp/baterai-6000mah` | HP Baterai 6000mAh Terbaik — Daftar & Spesifikasi | 8 |
+| `/hp/kamera-terbaik` | HP Kamera Terbaik 2026 — Daftar & Spesifikasi | — |
+| `/hp/gaming` | HP Gaming Terbaik — Daftar & Spesifikasi | 15 |
+| `/hp/layar-besar` | HP Layar Besar 6.7 Inci ke Atas — Daftar & Spesifikasi | 21 |
 
-**Mulai dari 8 halaman ini saja.** Ukur traffic 4–6 minggu, baru ekspansi berdasarkan
-query yang benar-benar masuk di Search Console.
+Angka di atas adalah hasil query nyata terhadap 26 device `published`, bukan estimasi.
+
+#### Keputusan: facet harga tidak dibangun
+
+Rencana awal memuat `/hp/harga-di-bawah-3-juta`. Facet itu **sengaja tidak
+dibangun** karena `Device.priceIdr` masih **0 baris terisi** (Fase 1 belum
+mengisi harga). Halaman "HP di bawah 3 juta" tanpa data harga hanya bisa diisi
+tebakan — melanggar aturan yang sama yang membuat §6.1 membatalkan verdict
+berbasis harga. Penggantinya `/hp/layar-besar`, yang datanya lengkap (21 device).
+Facet harga masuk daftar begitu `priceIdr` terisi.
+
+#### Yang benar-benar dibangun (6.2)
+
+| File | Isi |
+|---|---|
+| `src/lib/facets.ts` | Registry 8 facet: title, heading, description, intro 2 paragraf, 3 kriteria, 3 FAQ, predikat `match`, `sort`, `related` |
+| `src/lib/facet-data.ts` | Akses Prisma: `getFacetDevices`, `getFacetPageData`, `getFacetCounts`, `getFacetsForBrand`, `getLastUpdated` |
+| `src/app/(site)/hp/page.tsx` | Indeks `/hp` — hub yang menautkan kedelapan facet dengan jumlah nyata |
+| `src/app/(site)/hp/[facet]/page.tsx` | Facet landing: intro, kriteria, grid, FAQ, facet terkait |
+| `src/app/(site)/hp/page.module.css` | Style bersama indeks + facet |
+
+**Satu definisi ambang.** Predikat `match` adalah satu-satunya sumber kebenaran.
+Halaman tidak menulis `where` Prisma sendiri dan test menguji predikat yang sama
+yang dijalankan halaman — jadi kalimat "RAM minimal 8 GB" dan filter `ram >= 8`
+tidak mungkin menyimpang.
+
+**JSON-LD per halaman facet:** `BreadcrumbList` + `FAQPage` + `ItemList`.
+FAQPage membuat pertanyaan tampil sebagai rich result; ItemList menghubungkan
+daftar ke halaman perangkat.
+
+**Facet kosong tidak 404.** Facet yang sah tapi belum punya perangkat
+mengembalikan 200 dengan penjelasan jujur, bukan 404 — 404 untuk halaman sah
+merusak tautan internal dan membuang URL yang sudah diumumkan sitemap.
 
 ### 6.3 Internal Linking
 
-- Setiap halaman detail device: section "Bandingkan dengan" → 3–5 device sekelas
-- Setiap halaman facet: link ke halaman facet terkait (`/hp/5g` ↔ `/hp/harga-di-bawah-3-juta`)
-- Setiap hub merek: link ke facet yang relevan
-- Breadcrumb konsisten di semua halaman
+**Status: ✅ SELESAI**
+
+| Dari | Ke | Implementasi |
+|---|---|---|
+| Detail perangkat | 3–5 perbandingan sekelas | `getPairsForDevice` → section "Bandingkan dengan" (sudah ada di 6.1) |
+| Facet | Facet terkait | `relatedFacets()` — hanya facet yang **berisi** yang ditautkan |
+| Hub merek | Facet relevan | `getFacetsForBrand()` → section "berdasarkan kebutuhan" |
+| Footer situs | `/hp`, `/hp/5g`, `/hp/nfc` | Menggantikan `/katalog?has5g=1` dan `?hasNfc=1` yang tidak bisa diindeks |
+| Breadcrumb | Konsisten | Beranda / Panduan HP / {facet} di semua halaman facet |
+
+**Tautan ke facet kosong dibuang di sumbernya, bukan di halaman.** `relatedFacets`
+dan `getFacetsForBrand` memfilter facet tanpa isi. Tautan yang menjanjikan
+"HP 5G Xiaomi" lalu memberi daftar kosong lebih buruk daripada tidak ada tautan.
+
+**Perbaikan indexability:** footer sebelumnya menaut ke `/katalog?has5g=1` —
+halaman hasil query string yang tidak punya URL kanonis dan tidak bisa
+diperingkat. Sekarang menunjuk ke `/hp/5g`, halaman statis dengan konten asli.
 
 ### 6.4 Sitemap Bertingkat
 
-Pecah `sitemap.ts` menjadi index + beberapa sitemap:
+**Status: ✅ SELESAI** — `src/app/sitemap.ts` dihapus, diganti index + 5 anak.
+
 ```
-/sitemap.xml              (index)
-/sitemap-devices.xml
-/sitemap-brands.xml
-/sitemap-compare.xml
-/sitemap-facets.xml
-/sitemap-pages.xml
+/sitemap.xml              → index (menunjuk 5 anak)
+/sitemap-pages.xml        → 8 URL statis
+/sitemap-devices.xml      → 26 URL perangkat published
+/sitemap-brands.xml       → 10 URL merek (yang punya perangkat published)
+/sitemap-compare.xml      → 313 URL perbandingan (hanya yang lolos ambang)
+/sitemap-facets.xml       → 9 URL (indeks /hp + 8 facet)
 ```
-Masing-masing dengan `lastmod` akurat. Ini penting saat URL melewati ~500.
+
+| File | Isi |
+|---|---|
+| `src/lib/sitemap-xml.ts` | `buildUrlset`, `buildSitemapIndex`, `xmlResponse` — escape XML di satu tempat |
+| `src/lib/sitemap-data.ts` | `lastDataUpdate`, `STATIC_PAGE_ROUTES` |
+| `src/app/sitemap.xml/route.ts` | Index |
+| `src/app/sitemap-{pages,devices,brands,compare,facets}.xml/route.ts` | Lima anak |
+
+**`lastmod` akurat, bukan waktu build.** Keempat sitemap data memakai
+`MAX(updatedAt)` dari tabel `Device`. Memakai `new Date()` akan membuat `lastmod`
+selalu "hari ini", yang membuat Google berhenti mempercayainya.
+
+**Escape XML terpusat.** `&` di URL query string merusak seluruh dokumen bila
+tidak di-escape — kegagalan yang tidak terlihat di browser karena XML rusak tetap
+tampil sebagai teks. Diuji di `tests/sitemap-xml.test.ts`.
+
+**Sitemap hanya memuat URL yang boleh diindeks.** `/banding` (alat interaktif,
+`noindex`) tidak masuk; halaman perbandingan tipis (`noindex`) tidak masuk
+`sitemap-compare.xml`. Mengumumkan URL `noindex` adalah sinyal yang saling
+bertentangan.
 
 **Acceptance criteria Fase 2:**
-- [ ] 200–500 halaman perbandingan statis, masing-masing punya ringkasan teks asli
-- [ ] 8 facet landing page dengan konten asli + FAQ JSON-LD
-- [ ] `/banding` interaktif tetap jalan tapi `noindex`
-- [ ] Sitemap bertingkat, semua URL terdaftar
-- [ ] Tidak ada halaman perbandingan yang isinya hanya tabel tanpa teks
+- [x] 200–500 halaman perbandingan statis, masing-masing punya ringkasan teks asli — **313 halaman**
+- [x] 8 facet landing page dengan konten asli + FAQ JSON-LD
+- [x] `/banding` interaktif tetap jalan tapi `noindex`
+- [x] Sitemap bertingkat, semua URL terdaftar — **index + 5 anak, 366 URL**
+- [x] Tidak ada halaman perbandingan yang isinya hanya tabel tanpa teks
+
+**Verifikasi Fase 2 (2026-12-24):**
+- `npx vitest run` → **159 test pass** (9 file), termasuk `tests/facets.test.ts` (24 test) dan `tests/sitemap-xml.test.ts` (9 test)
+- `npm run build` → sukses, 8 facet + 313 pair prerendered
+- Runtime `next start`: `/hp` 200, `/hp/5g` 200, `/hp/harga-di-bawah-3-juta` 404, `/merek/xiaomi` 200
+- `/hp/5g` memuat `FAQPage` + `BreadcrumbList` + `ItemList`, canonical benar, `robots: index, follow`
+- `/banding` → `robots: noindex, follow`
+- Sitemap: pages 8, devices 26, brands 10, compare 313, facets 9
 
 ---
 
