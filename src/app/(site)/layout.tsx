@@ -61,15 +61,21 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
                   </Link>
                 </li>
                 <li>
-                  <Link href="/katalog?has5g=1">
+                  <Link href="/hp/5g">
                     <CatalogIcon size={14} className="footer-link-icon" />
                     Smartphone 5G
                   </Link>
                 </li>
                 <li>
-                  <Link href="/katalog?hasNfc=1">
+                  <Link href="/hp/nfc">
                     <CatalogIcon size={14} className="footer-link-icon" />
                     Dengan NFC
+                  </Link>
+                </li>
+                <li>
+                  <Link href="/hp">
+                    <GuideIcon size={14} className="footer-link-icon" />
+                    Semua panduan
                   </Link>
                 </li>
                 <li>
