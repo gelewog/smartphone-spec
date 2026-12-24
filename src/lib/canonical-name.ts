@@ -72,6 +72,26 @@ const AMBIGUOUS_PRODUCT_WORDS = new Set([
   'limited',
 ]);
 
+/**
+ * Kata intensitas yang HANYA bermakna bila menempel pada "Edition".
+ *
+ * "Top", "Premium", "Standard" bukan nama produk: tidak ada orang mencari
+ * "Poco C71 4G Top". Tapi `SPEC_TAIL_MARKERS` memotong mulai kata "edition",
+ * sehingga "Top" tertinggal di canonical dan menghasilkan "Poco C71 4G Top" —
+ * setengah nama, setengah edisi.
+ *
+ * Sengaja TIDAK memuat pro/max/ultra/mini/lite/plus: "Redmi Note 13 Pro
+ * Edition" adalah edisi dari "Redmi Note 13 Pro", jadi "Pro" harus bertahan.
+ */
+const EDITION_INTENSIFIERS = new Set([
+  'top',
+  'premium',
+  'standard',
+  'basic',
+  'special',
+  'limited',
+]);
+
 /** Kata wilayah/bahasa. Hanya dibuang di ekor nama yang sudah dipangkas. */
 const REGION_WORDS = new Set([
   'in', 'id', 'indonesia', 'indonesian',
@@ -88,9 +108,45 @@ const STORAGE_RE = /^\d+\+?\d*gb$/i;
 /** Kode model pabrik: "25028RN03Y", "2602BRNA4I", "SM-S928B". */
 const FACTORY_CODE_RE = /^[a-z0-9]{6,}$/i;
 
-/** Buang nama kode dalam tanda kurung: "(Xiaomi Serenity)". */
+/**
+ * Apakah isi tanda kurung adalah nama kode pabrik, bukan bagian nama produk.
+ *
+ * Kenapa tidak semua tanda kurung boleh dibuang: "Phone (2)" dan "Phone (2a)"
+ * adalah dua produk Nothing yang BERBEDA, dan "iPhone SE (2022)" memakai tahun
+ * sebagai pembeda generasi. Backfill sebelumnya membuang seluruh tanda kurung,
+ * sehingga ketiganya runtuh menjadi "Phone" dan "iPhone SE" — tabrakan yang
+ * tidak bisa dipulihkan lagi dari data setelah tersimpan.
+ *
+ * Nama kode pabrik di dataset ini selalu dua kata atau lebih
+ * ("Xiaomi Serenity", "HTC Rosella", "HTC Blue Angel"). Tahun 4 digit dan
+ * nomor versi pendek ("2", "2a") dipertahankan.
+ */
+function isCodeName(content: string): boolean {
+  const t = content.trim();
+  if (!t) return false;
+  if (/^\d{4}$/.test(t)) return false;
+  if (/^[a-z0-9+]{1,3}$/i.test(t)) return false;
+  return t.split(/\s+/).length >= 2;
+}
+
+/** Buang HANYA nama kode dalam tanda kurung; pertahankan tahun/versi. */
 function stripParenthetical(value: string): string {
-  return value.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  return value
+    .replace(/\(([^)]*)\)/g, (whole, inner: string) =>
+      isCodeName(inner) ? ' ' : whole,
+    )
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Apakah string ini punya kata yang bisa dicari orang (>= 2 huruf).
+ *
+ * "12", "P505", dan "e400" tidak punya. Canonical seperti itu tidak cocok
+ * dengan query apa pun dan menghasilkan URL seperti /hp/12.
+ */
+function hasMeaningfulWord(value: string): boolean {
+  return value.split(/\s+/).some((w) => /[a-z]{2,}/i.test(w));
 }
 
 /**
@@ -117,17 +173,27 @@ export function parseCanonical(
   if (brandLower && base.toLowerCase().startsWith(brandLower)) {
     const rest = base.slice(brandLower.length).trim();
     // Jangan sampai membuang seluruh nama (model yang isinya hanya merek).
-    if (rest) base = rest;
+    //
+    // `hasMeaningfulWord` juga wajib: tanpa itu, "Asus P505" menjadi "P505"
+    // dan "Toshiba e400" menjadi "e400" — nama yang tidak dicari siapa pun.
+    if (rest && hasMeaningfulWord(rest)) base = rest;
   }
 
   const tokens = base.split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return { canonical: raw, variants: [] };
 
-  // 3. Cari indeks token pertama yang menandai awal ekor spesifikasi.
-  let cut = tokens.length;
-  let sawTailMarker = false;
+  // 3. Datasheet gabungan: "iPAQ H3830 / H3835 / H3840 / H3850" adalah SATU
+  //    halaman berisi beberapa model. Nama yang dicari orang adalah model
+  //    pertama; sisanya varian, bukan bagian nama.
+  //
+  //    Tanpa pemotongan ini, canonical-nya menjadi rangkaian lima kata yang
+  //    tidak pernah diketik siapa pun ke kolom pencarian.
+  const slash = tokens.findIndex((t) => t === '/');
+  let cut = slash > 0 ? slash : tokens.length;
+  let sawTailMarker = slash > 0;
 
-  for (let i = 0; i < tokens.length; i++) {
+  // 4. Cari indeks token pertama yang menandai awal ekor spesifikasi.
+  for (let i = 0; i < cut; i++) {
     const token = tokens[i].toLowerCase().replace(/[^a-z0-9-]/g, '');
     if (!token) continue;
 
@@ -167,6 +233,23 @@ export function parseCanonical(
     }
   }
 
+  // 3b. Tarik balik kata intensitas edisi yang menggantung tepat sebelum `cut`.
+  //
+  //     "Poco C71 4G Top Edition" dipotong mulai "Edition", menyisakan "Top" di
+  //     ekor canonical. Padahal "Top" di sini hanya keterangan edisi, bukan nama
+  //     produk — hasilnya "Poco C71 4G Top", setengah nama setengah edisi.
+  //
+  //     Dilakukan SEBELUM pemangkasan wilayah (langkah 4) agar urutan
+  //     "… Top Edition IN" tetap terbaca utuh.
+  while (cut > 1) {
+    const prev = tokens[cut - 1].toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (EDITION_INTENSIFIERS.has(prev) && sawTailMarker) {
+      cut -= 1;
+      continue;
+    }
+    break;
+  }
+
   // 4. Rapikan ekor canonical: buang kata wilayah yang menggantung di ujung.
   //
   //    Dilakukan SELALU, bukan hanya saat ada penanda ekor: "Galaxy A16 5G EU"
@@ -186,7 +269,19 @@ export function parseCanonical(
   const canonicalTokens = tokens.slice(0, cut);
   const variantTokens = tokens.slice(cut);
 
-  const canonical = canonicalTokens.join(' ').trim() || base.trim() || raw;
+  let canonical = canonicalTokens.join(' ').trim() || base.trim() || raw;
+
+  // 5. Jaring pengaman terakhir: canonical yang isinya hanya angka atau kode
+  //    pendek tidak bisa dicari, dan menghasilkan URL seperti /hp/12.
+  //
+  //    Nyata di DB: brand "OnePlus" dengan model "12". Model tidak diawali
+  //    merek, jadi tidak ada yang terbuang — hasilnya murni "12". Dalam kasus
+  //    itu merek WAJIB dikembalikan: "OnePlus 12" dicari orang, "12" tidak.
+  if (!hasMeaningfulWord(canonical)) {
+    const withBrand = `${brandName.trim()} ${canonical}`.trim();
+    if (withBrand) canonical = withBrand;
+  }
+
   const variants = variantTokens.length > 0 ? [variantTokens.join(' ')] : [];
 
   return { canonical, variants };

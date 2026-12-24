@@ -138,8 +138,18 @@ describe('parseCanonical — judul scrape panjang (bentuk data sebenarnya)', () 
 
   it('tidak memotong nama yang tidak punya ekor spesifikasi', () => {
     expect(parseCanonical('Sony', 'Xperia 1 VI').canonical).toBe('Xperia 1 VI');
+  });
+
+  it('mempertahankan tahun generasi — iPhone SE 2020 dan 2022 produk berbeda', () => {
+    // Test ini DULU menuntut "iPhone SE", dan tuntutan itulah bugnya: dua
+    // generasi berbeda runtuh jadi satu nama, lalu satu halaman menimpa
+    // halaman lain. Tahun di dalam kurung adalah pembeda produk, bukan kode
+    // pabrik, jadi harus bertahan.
     expect(parseCanonical('Apple', 'iPhone SE (2022)').canonical).toBe(
-      'iPhone SE',
+      'iPhone SE (2022)',
+    );
+    expect(parseCanonical('Apple', 'iPhone SE (2020)').canonical).toBe(
+      'iPhone SE (2020)',
     );
   });
 
@@ -149,5 +159,167 @@ describe('parseCanonical — judul scrape panjang (bentuk data sebenarnya)', () 
     expect(a).toBe('Redmi A7 Pro 4G');
     expect(b).toBe('Redmi A7 Pro 5G');
     expect(a).not.toBe(b);
+  });
+});
+
+/**
+ * Regresi dari audit 122 model di database.
+ *
+ * Ketiga bug di bawah ditemukan dengan menjalankan `parseCanonical()` ke SELURUH
+ * isi kolom `model`, bukan dengan mengarang contoh. Masing-masing menghasilkan
+ * tabrakan canonical yang tidak bisa dipulihkan setelah tersimpan: dua produk
+ * berbeda mendapat kunci yang sama, lalu satu menimpa yang lain.
+ */
+describe('parseCanonical — regresi audit 122 model', () => {
+  it('BUG A: tidak membuang merek bila sisanya bukan nama produk', () => {
+    // Nyata di DB: brand "Asus" model "Asus P505" -> dulu "P505";
+    // brand "Toshiba" model "Toshiba e400" -> dulu "e400".
+    expect(parseCanonical('Asus', 'Asus P505').canonical).toBe('Asus P505');
+    expect(parseCanonical('Toshiba', 'Toshiba e400').canonical).toBe(
+      'Toshiba e400',
+    );
+    // Merek TETAP dibuang bila sisanya nama produk yang sah.
+    expect(parseCanonical('Xiaomi', 'Xiaomi Redmi A5 4G').canonical).toBe(
+      'Redmi A5 4G',
+    );
+  });
+
+  it('BUG B: pertahankan nomor versi dalam kurung — Phone (2) != Phone (2a)', () => {
+    // Nyata di DB: dua produk Nothing runtuh jadi satu canonical "Phone".
+    const a = parseCanonical('Nothing', 'Phone (2)').canonical;
+    const b = parseCanonical('Nothing', 'Phone (2a)').canonical;
+    expect(a).toBe('Phone (2)');
+    expect(b).toBe('Phone (2a)');
+    expect(a).not.toBe(b);
+  });
+
+  it('BUG B: nama kode pabrik dalam kurung TETAP dibuang', () => {
+    // Kebalikan dari test di atas: "(Xiaomi Serenity)" memang bukan nama produk.
+    const { canonical } = parseCanonical(
+      'Xiaomi',
+      'Xiaomi Redmi A5 4G Standard Edition Dual SIM TD-LTE EU 64GB 25028RN03Y (Xiaomi Serenity)',
+    );
+    expect(canonical).toBe('Redmi A5 4G');
+    expect(canonical).not.toContain('Serenity');
+  });
+
+  it('BUG C: datasheet gabungan dipotong di model pertama', () => {
+    // Nyata di DB: "Compaq iPAQ H3830 / H3835 / H3840 / H3850 (HTC Rosella)".
+    expect(
+      parseCanonical('Compaq', 'Compaq iPAQ H3830 / H3835 / H3840 / H3850 (HTC Rosella)')
+        .canonical,
+    ).toBe('iPAQ H3830');
+    expect(
+      parseCanonical('Compaq', 'Compaq Aero 2150 / 2160 / 2180').canonical,
+    ).toBe('Aero 2150');
+  });
+
+  it('canonical tidak pernah hanya berisi angka', () => {
+    // "12" tidak cocok dengan query apa pun dan menghasilkan URL /hp/12.
+    for (const [brand, model] of [
+      ['OnePlus', '12'],
+      ['Asus', 'Asus P505'],
+      ['Toshiba', 'Toshiba e400'],
+    ] as [string, string][]) {
+      expect(parseCanonical(brand, model).canonical).toMatch(/[a-z]{2,}/i);
+    }
+  });
+
+  it('pertahankan penanda generasi dalam tanda kurung', () => {
+    // "Phone (2)" dan "Phone (2a)" adalah DUA produk Nothing yang berbeda.
+    // Backfill lama membuang seluruh tanda kurung sehingga keduanya runtuh
+    // menjadi "Phone" — tabrakan yang tidak bisa dipulihkan setelah tersimpan.
+    expect(parseCanonical('Nothing', 'Phone (2)').canonical).toBe('Phone (2)');
+    expect(parseCanonical('Nothing', 'Phone (2a)').canonical).toBe('Phone (2a)');
+    expect(parseCanonical('Apple', 'iPhone SE (2022)').canonical).toBe(
+      'iPhone SE (2022)',
+    );
+    // Nama kode pabrik tetap dibuang.
+    expect(parseCanonical('Xiaomi', 'Xiaomi 12 (Xiaomi Serenity)').canonical).toBe(
+      'Xiaomi 12',
+    );
+  });
+
+  it('kata intensitas edisi tidak tertinggal di canonical', () => {
+    // `SPEC_TAIL_MARKERS` memotong mulai "Edition", jadi "Top"/"Premium" yang
+    // mendahuluinya menggantung dan menghasilkan "Poco C71 4G Top" — setengah
+    // nama, setengah edisi. Keduanya harus jadi varian, bukan bagian nama.
+    for (const [model, want] of [
+      ['Poco C71 4G Top Edition', 'Poco C71 4G'],
+      ['Redmi A5 4G Premium Edition', 'Redmi A5 4G'],
+      ['Redmi Note 13 Pro Edition', 'Redmi Note 13 Pro'],
+    ] as [string, string][]) {
+      const r = parseCanonical('Xiaomi', model);
+      expect(r.canonical).toBe(want);
+      expect(r.variants.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('"Pro" pada "Pro Edition" tetap bagian nama produk', () => {
+    // "Redmi Note 13 Pro Edition" adalah EDISI dari "Redmi Note 13 Pro".
+    // Kalau `Pro` ikut ditarik sebagai intensitas edisi, nama produknya hilang.
+    expect(parseCanonical('Xiaomi', 'Redmi Note 13 Pro Edition').canonical).toBe(
+      'Redmi Note 13 Pro',
+    );
+  });
+});
+
+describe('F2 — tiga bug canonical yang ditemukan dari data nyata PhoneDB', () => {
+  it('F2a: merek TIDAK dibuang bila sisanya numerik/pendek', () => {
+    // Bug: "OnePlus 12" -> "12" (URL /hp/12, tidak bisa dicari siapa pun).
+    // Aturan: buang merek hanya jika sisa nama masih punya kata bermakna.
+    expect(parseCanonical('OnePlus', '12').canonical).toBe('OnePlus 12');
+    expect(parseCanonical('OnePlus', 'OnePlus 12').canonical).toBe('OnePlus 12');
+    expect(parseCanonical('Asus', 'Asus P505').canonical).toBe('Asus P505');
+    expect(parseCanonical('Toshiba', 'Toshiba e400').canonical).toBe('Toshiba e400');
+  });
+
+  it('F2b: nomor generasi dalam kurung DIPERTAHANKAN, nama kode dibuang', () => {
+    // Bug: "Nothing Phone (2)" -> "Phone" (generasi hilang, bertabrakan
+    // dengan Phone (1)/(2a)). Nama kode seperti "(Rosella)" tetap dibuang.
+    expect(parseCanonical('Nothing', 'Nothing Phone (2) 5G').canonical).toBe(
+      'Phone (2) 5G',
+    );
+    expect(parseCanonical('Nothing', 'Nothing Phone (2a) 5G').canonical).toBe(
+      'Phone (2a) 5G',
+    );
+    expect(parseCanonical('Xiaomi', 'Xiaomi 14 (2024) 5G').canonical).toBe(
+      'Xiaomi 14 (2024) 5G',
+    );
+    // Nama kode dua kata atau lebih tetap dibuang.
+    expect(parseCanonical('HTC', 'HTC Desire (Rosella) 4G').canonical).toBe(
+      'Desire (Rosella) 4G',
+    );
+  });
+
+  it('F2c: qualifier edisi pindah ke varian, tidak tertinggal di canonical', () => {
+    // Bug: "Poco C71 4G Top Edition" -> "Poco C71 4G Top" (setengah nama,
+    // setengah edisi). "Top"/"Premium"/"Standard" adalah intensitas edisi.
+    const poco = parseCanonical(
+      'Xiaomi',
+      'Xiaomi Poco C71 4G Top Edition Dual SIM TD-LTE IN 128GB',
+    );
+    expect(poco.canonical).toBe('Poco C71 4G');
+    expect(poco.variants[0]).toContain('Top Edition');
+
+    const a05s = parseCanonical('Samsung', 'Samsung Galaxy A05s 4G Premium Edition IN');
+    expect(a05s.canonical).toBe('Galaxy A05s 4G');
+    expect(a05s.variants[0]).toContain('Premium Edition');
+
+    const redmi = parseCanonical('Xiaomi', 'Xiaomi Redmi A5 4G Standard Edition IN');
+    expect(redmi.canonical).toBe('Redmi A5 4G');
+    expect(redmi.variants[0]).toContain('Standard Edition');
+  });
+
+  it('F2: canonical tidak pernah berupa angka/kode pendek saja', () => {
+    // Jaring pengaman: apa pun inputnya, canonical harus punya kata bermakna.
+    for (const [b, m] of [
+      ['OnePlus', '12'],
+      ['Asus', 'P505'],
+      ['Toshiba', 'e400'],
+      ['Nokia', '3310'],
+    ] as [string, string][]) {
+      expect(parseCanonical(b, m).canonical).toMatch(/[a-z]{2,}/i);
+    }
   });
 });
