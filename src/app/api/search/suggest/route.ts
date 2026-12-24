@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import {
+  MIN_QUERY_LENGTH,
+  fuzzySearchQuery,
+  type FuzzyHit,
+} from '@/lib/fuzzy-search';
 
 /**
  * Endpoint API publik: GET /api/search/suggest?q=<teks>
@@ -10,6 +15,10 @@ import { prisma } from '@/lib/prisma';
  *
  * Batasan: maksimal 8 saran, tanggapan di-cache 60 detik (data katalog
  * jarang berubah; cache header sama seperti /api/devices).
+ *
+ * Pencarian memakai pg_trgm (Fase 1 §5.4) supaya typo seperti "ipone 16"
+ * tetap menemukan iPhone 16. Sebelumnya endpoint ini hanya `ILIKE %q%`, jadi
+ * salah ketik satu huruf = nol hasil.
  */
 
 const MAX_SUGGESTIONS = 8;
@@ -19,36 +28,25 @@ export async function GET(request: Request) {
   const q = searchParams.get('q')?.trim() ?? '';
 
   // Tanpa query: jangan query database — dropdown memang tidak tampil.
-  if (q.length < 2) {
+  if (q.length < MIN_QUERY_LENGTH) {
     return NextResponse.json({ count: 0, suggestions: [] });
   }
 
-  const devices = await prisma.device.findMany({
-    where: {
-      visibility: 'published',
-      OR: [
-        { model: { contains: q, mode: 'insensitive' } },
-        { slug: { contains: q, mode: 'insensitive' } },
-        { brand: { name: { contains: q, mode: 'insensitive' } } },
-      ],
-    },
-    orderBy: [{ year: 'desc' }, { model: 'asc' }],
-    select: {
-      slug: true,
-      model: true,
-      imageUrl: true,
-      brand: { select: { name: true } },
-    },
-    take: MAX_SUGGESTIONS,
-  });
+  // Satu query SQL: substring + trigram, sudah diperingkat. Sengaja tidak
+  // dipecah jadi dua query Prisma lalu digabung di JS — penggabungan di JS
+  // kehilangan urutan skor dan memaksa dua kali round-trip.
+  const hits = await prisma.$queryRaw<FuzzyHit[]>(
+    fuzzySearchQuery(q, MAX_SUGGESTIONS),
+  );
 
   return NextResponse.json(
     {
-      count: devices.length,
-      suggestions: devices.map((d) => ({
+      count: hits.length,
+      suggestions: hits.map((d) => ({
         slug: d.slug,
-        brand: d.brand.name,
+        brand: d.brandName,
         model: d.model,
+        canonicalName: d.canonicalName || undefined,
         imageUrl: d.imageUrl,
         url: `/perangkat/${d.slug}`,
       })),

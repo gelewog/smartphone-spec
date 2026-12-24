@@ -22,6 +22,16 @@ import {
 } from '@/lib/utils';
 import type { Prisma } from '@prisma/client';
 import { absoluteUrl } from '@/lib/site-url';
+import { buildFuzzyWhere, fuzzySlugQuery } from '@/lib/fuzzy-search';
+
+/**
+ * Batas jumlah slug yang diambil dari pencarian trigram di katalog.
+ *
+ * Katalog memaginasi 24 per halaman, jadi 200 sudah jauh melewati halaman
+ * pertama dan kedua. Batas ini mencegah query tanpa hasil masuk akal
+ * ("a") mengembalikan seluruh tabel.
+ */
+const MAX_SEARCH_SLUGS = 200;
 import styles from './page.module.css';
 import SortSelect from './SortSelect';
 
@@ -193,12 +203,29 @@ export default async function CatalogPage({
   // ke `where` dasar sehingga otomatis berlaku untuk count, paginasi, dan
   // groupBy opsi filter di bawah.
   const where: Prisma.DeviceWhereInput = { visibility: 'published' };
+  // Pencarian teks memakai predikat bersama dengan /api/search/suggest
+  // (Fase 1 §5.4). Dua tempat, satu definisi: kalau di sini ditulis ulang,
+  // autocomplete dan katalog akan mulai menjawab berbeda untuk query yang
+  // sama — dan itu tidak akan ketahuan sampai ada yang mengeluh.
   if (q) {
-    where.OR = [
-      { model: { contains: q, mode: 'insensitive' } },
-      { slug: { contains: q, mode: 'insensitive' } },
-      { brand: { name: { contains: q, mode: 'insensitive' } } },
-    ];
+    const fuzzy = buildFuzzyWhere(q);
+    // `null` = query terlalu pendek untuk bermakna. Jangan pasang filter
+    // sama sekali, jangan pula mengembalikan semua baris seolah cocok.
+    if (fuzzy) {
+      // Ambil slug yang cocok lewat trigram, lalu serahkan sisanya ke Prisma.
+      // `where.OR` saja hanya menangani substring — "xiomi" tidak akan
+      // menemukan "Xiaomi" tanpa lapis similarity ini.
+      const hits = await prisma.$queryRaw<{ slug: string }[]>(
+        fuzzySlugQuery(q, MAX_SEARCH_SLUGS),
+      );
+      const slugs = hits.map((hit) => hit.slug);
+      // Gabungkan: slug hasil trigram ATAU predikat substring. Kalau hasil
+      // trigram kosong, tetap pakai predikat substring supaya perilaku lama
+      // tidak hilang untuk query yang sangat pendek.
+      where.AND = [
+        { OR: [{ slug: { in: slugs } }, ...(fuzzy.OR as object[])] },
+      ];
+    }
   }
   if (brand) where.brand = { slug: brand };
   if (status && statusVariants.includes(status as (typeof statusVariants)[number])) {
