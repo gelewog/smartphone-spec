@@ -46,9 +46,34 @@ const FILES_TO_MODIFY = [
 
 /** File hasil Fase 0B yang sudah harus ada. */
 const FILES_CREATED_PHASE_0B = [
-  'src/app/sitemap.ts',
   'src/app/robots.ts',
   'src/app/opengraph-image.tsx',
+];
+
+/**
+ * Sitemap bertingkat hasil Fase 2 §6.4.
+ *
+ * `src/app/sitemap.ts` (tunggal, hasil 0B) sudah DIGANTI oleh index + lima
+ * sitemap anak. Test ini mengunci struktur baru: kalau salah satu anak hilang,
+ * index menunjuk 404 dan Google membuang seluruh sitemap.
+ */
+const FILES_CREATED_PHASE_2_SITEMAP = [
+  'src/app/sitemap.xml/route.ts',
+  'src/app/sitemap-pages.xml/route.ts',
+  'src/app/sitemap-devices.xml/route.ts',
+  'src/app/sitemap-brands.xml/route.ts',
+  'src/app/sitemap-compare.xml/route.ts',
+  'src/app/sitemap-facets.xml/route.ts',
+  'src/lib/sitemap-xml.ts',
+  'src/lib/sitemap-data.ts',
+];
+
+/** File hasil Fase 2 §6.2 — facet landing pages. */
+const FILES_CREATED_PHASE_2_FACETS = [
+  'src/lib/facets.ts',
+  'src/lib/facet-data.ts',
+  'src/app/(site)/hp/page.tsx',
+  'src/app/(site)/hp/[facet]/page.tsx',
 ];
 
 /** File 0A yang sudah harus ada karena 0A selesai. */
@@ -136,6 +161,57 @@ describe('ROADMAP.md — klaim tentang file', () => {
     for (const rel of FILES_CREATED_PHASE_0B) {
       expect(existsSync(`${ROOT}${rel}`), `0B ditandai selesai tapi file hilang: ${rel}`).toBe(true);
     }
+  });
+
+  it('sitemap bertingkat Fase 2 §6.4 sudah ada', () => {
+    for (const rel of FILES_CREATED_PHASE_2_SITEMAP) {
+      expect(existsSync(`${ROOT}${rel}`), `§6.4 ditandai selesai tapi file hilang: ${rel}`).toBe(true);
+    }
+  });
+
+  it('facet landing page Fase 2 §6.2 sudah ada', () => {
+    for (const rel of FILES_CREATED_PHASE_2_FACETS) {
+      expect(existsSync(`${ROOT}${rel}`), `§6.2 ditandai selesai tapi file hilang: ${rel}`).toBe(true);
+    }
+  });
+
+  it('sitemap tunggal lama sudah dihapus (digantikan index + anak)', () => {
+    // Dua sumber sitemap sekaligus membuat Next menolak build; lebih buruk lagi,
+    // keduanya bisa mengumumkan daftar URL yang berbeda.
+    expect(existsSync(`${ROOT}src/app/sitemap.ts`)).toBe(false);
+  });
+
+  it('index sitemap menunjuk kelima sitemap anak', () => {
+    const index = readFileSync(`${ROOT}src/app/sitemap.xml/route.ts`, 'utf8');
+    for (const child of [
+      '/sitemap-pages.xml',
+      '/sitemap-devices.xml',
+      '/sitemap-brands.xml',
+      '/sitemap-compare.xml',
+      '/sitemap-facets.xml',
+    ]) {
+      expect(index, `index tidak menunjuk ${child}`).toContain(child);
+    }
+  });
+
+  it('Fase 2 ditandai selesai dan semua acceptance criteria tercentang', () => {
+    const start = roadmap.indexOf('## 6. Fase 2 — Halaman Perbandingan & Facet Landing');
+    const end = roadmap.indexOf('\n## 7.');
+    const body = roadmap.slice(start, end);
+
+    expect(body).toMatch(/Status: ✅ SELESAI/);
+    // Tidak boleh ada kotak acceptance criteria yang masih kosong.
+    expect(body).not.toMatch(/^- \[ \]/m);
+  });
+
+  it('§6.2 mencatat keputusan tidak membangun facet harga', () => {
+    const start = roadmap.indexOf('### 6.2 Facet Landing Pages');
+    const end = roadmap.indexOf('### 6.3');
+    const body = roadmap.slice(start, end);
+    // Facet harga dibatalkan karena priceIdr kosong — keputusan ini harus
+    // tercatat, bukan hilang diam-diam dari dokumen.
+    expect(body).toMatch(/harga-di-bawah-3-juta/);
+    expect(body).toMatch(/priceIdr/);
   });
 
   it('file hasil 0A sudah ada karena 0A selesai', () => {
