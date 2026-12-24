@@ -149,27 +149,59 @@ export async function importMappedDevice(
     canonicalName: canonicalName || undefined,
     /** Daftar varian sebagai JSON array string. */
     variantNames: variantNames.length > 0 ? variantNames : undefined,
-    /**
-     * Harga disimpan APA ADANYA beserta mata uangnya, TIDAK dikonversi.
-     *
-     * `priceIdr` sengaja tetap null: sumbernya RRP negara pertama terbit
-     * (GBP/CAD/JPY/...), dan menyalinnya ke kolom Rupiah akan menghasilkan
-     * angka salah tanpa terlihat salah. Konversi dilakukan terpisah dengan
-     * kurs yang tercatat, sehingga bisa diaudit dan diperbaiki.
-     */
-    priceAmount: m.price ? m.price.amount : null,
-    priceCurrency: m.price?.currency || null,
-    priceSource: m.price ? 'phonedb' : null,
-    priceIdr: null,
-    priceUpdatedAt: m.price ? new Date() : null,
   };
+
+  /**
+   * Kolom harga HANYA ikut ditulis bila sumber benar-benar mencantumkan harga.
+   *
+   * `priceIdr` sengaja tidak pernah diisi di sini: sumbernya RRP negara pertama
+   * terbit (GBP/CAD/JPY/INR), dan menyalinnya ke kolom Rupiah menghasilkan
+   * angka salah ~300x tanpa terlihat salah. Konversi dilakukan terpisah dengan
+   * kurs yang tercatat, sehingga bisa diaudit dan diperbaiki.
+   */
+  const priceData = m.price
+    ? {
+        priceAmount: m.price.amount,
+        priceCurrency: m.price.currency || null,
+        priceSource: 'phonedb',
+        priceUpdatedAt: new Date(),
+      }
+    : null;
+
+  // Data untuk CREATE: perangkat baru tanpa harga -> kolom harga null, bukan 0.
+  const createData = {
+    ...data,
+    priceAmount: null,
+    priceCurrency: null,
+    priceSource: null,
+    priceIdr: null,
+    priceUpdatedAt: null,
+    ...priceData,
+  };
+
+  // Data untuk UPDATE. Kolom harga hanya ikut bila sumber mencantumkannya —
+  // re-scrape perangkat lama yang tidak punya harga TIDAK boleh menghapus
+  // harga yang sudah diverifikasi manual. `priceIdr` juga tidak disentuh.
+  const updateData = { ...data, ...priceData };
+
+  // Re-import: baris dengan phonedbId yang sama sudah ada -> PERBARUI.
+  //
+  // Sebelumnya jalur ini hanya mengembalikan baris pemenang tanpa menulis
+  // apa pun, sehingga re-scrape tidak pernah menyegarkan data 122 perangkat
+  // yang sudah ada (priceAmount tetap 0 selamanya). Slug tidak ikut diubah
+  // agar URL yang sudah terindeks tetap stabil.
+  const existing = await prisma.device.findUnique({ where: { phonedbId } });
+  if (existing) {
+    await prisma.device.update({ where: { phonedbId }, data: updateData });
+    return { model: m.model, images };
+  }
 
   let deviceSlug = deviceSlugBase;
   const clash = await prisma.device.findUnique({ where: { slug: deviceSlug } });
   if (clash) deviceSlug = `${deviceSlug}-${phonedbId}`;
 
   try {
-    await prisma.device.create({ data: { ...data, slug: deviceSlug } });
+    await prisma.device.create({ data: { ...createData, slug: deviceSlug } });
   } catch (e) {
     // P2002 = unique violation: slug atau phonedbId sudah diambil oleh
     // impor paralel yang berlomba dengan check-then-create di atas.
@@ -178,12 +210,13 @@ export async function importMappedDevice(
 
     const winner = await prisma.device.findUnique({ where: { phonedbId } });
     if (winner) {
-      // phonedbId sudah diimpor proses lain → idempoten, anggap sukses.
-      return { model: winner.model, images };
+      // phonedbId sudah diimpor proses lain → segarkan datanya, jangan diam.
+      await prisma.device.update({ where: { phonedbId }, data: updateData });
+      return { model: m.model, images };
     }
     // phonedbId belum ada berarti yang bentrok slug → coba slug unik baru.
     const retrySlug = `${deviceSlug}-${phonedbId}-${Date.now().toString(36)}`;
-    await prisma.device.create({ data: { ...data, slug: retrySlug } });
+    await prisma.device.create({ data: { ...createData, slug: retrySlug } });
   }
 
   return { model: m.model, images };
