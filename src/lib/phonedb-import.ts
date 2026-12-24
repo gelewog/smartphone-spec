@@ -4,10 +4,16 @@ import path from 'path';
 import { prisma } from '@/lib/prisma';
 import { slugify } from '@/lib/utils';
 import { fetchDeviceImage, type MappedDevice } from '@/lib/phonedb';
+// `parseCanonical` pindah ke modul murni agar bisa dipakai script CLI;
+// di-impor untuk dipakai di sini, dan di-re-export supaya pemanggil lama
+// tidak perlu diubah.
+import { parseCanonical } from '@/lib/canonical-name';
+export { parseCanonical } from '@/lib/canonical-name';
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10MB
 /** Ekstensi file gambar yang boleh disimpan (SVG sengaja tidak, demi XSS). */
 const ALLOWED_IMAGE_EXT = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif', '.avif']);
+
 
 /** Buat slug perangkat tanpa menduplikasi nama merek. */
 export function deviceSlugFor(
@@ -104,6 +110,9 @@ export async function importMappedDevice(
 
   hooks.onSaving?.(images);
 
+  // Ekstrak canonical name & variant names (Fase 1)
+  const { canonical: canonicalName, variants: variantNames } = parseCanonical(brandName, m.model);
+
   const data = {
     phonedbId,
     brandId: brand.id,
@@ -136,6 +145,13 @@ export async function importMappedDevice(
     waterResistance: m.waterResistance,
     dimensions: m.dimensions,
     weight: m.weight,
+    /** Nama kanonik device tanpa suffix wilayah/edisi/storage. */
+    canonicalName: canonicalName || undefined,
+    /** Daftar varian sebagai JSON array string. */
+    variantNames: variantNames.length > 0 ? variantNames : undefined,
+    /** Harga belum diisi — manual via admin CMS. */
+    priceIdr: null,
+    priceUpdatedAt: null,
   };
 
   let deviceSlug = deviceSlugBase;
