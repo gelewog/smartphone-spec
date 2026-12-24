@@ -538,6 +538,55 @@ sebelum investasi ke scraping.
 **Tampilkan `priceUpdatedAt` di UI** — "Harga diperbarui 3 hari lalu". Ini membangun
 kepercayaan dan membedakan dari situs yang harganya basi bertahun-tahun.
 
+### 5.2.1 — Catatan Eksekusi: Sumber Harga & Kanonisasi
+
+**Status: ✅ SELESAI (kode), ⏳ data harga belum masuk (butuh re-scrape)**
+
+Rencana di atas mengasumsikan harga diinput manual. Yang dikerjakan justru
+memanfaatkan harga yang SUDAH ada di phonedb.net — tapi dengan dua koreksi
+yang keduanya muncul dari data nyata, bukan dari asumsi.
+
+**Temuan 1 — harga tersimpan tanpa mata uang (rugi ~300x).**
+
+Di HTML phonedb.net, baris `Price` hanya berisi angka (`1949`), sedangkan kode
+mata uangnya berada di `<tr>` **berikutnya** (`GBP`) dengan sel label kosong.
+Karena `parse_specs()` / `parseSpecTable()` menyimpan pasangan label→nilai per
+baris, baris mata uang itu selalu dibuang. Akibatnya 1949 GBP dan 1949 IDR
+tersimpan identik — dan bila langsung dikonversi, muncul harga yang salah
+tanpa terlihat salah (~25% device terdampak).
+
+Perbaikan (`fd690a5`):
+- `parse_price()` (Python) + `parsePrice()` (TS) memindai baris `Price` lalu
+  mencari kode ISO-4217 di maksimal 2 baris setelahnya; bentuk inline
+  (`200 USD`) juga dikenali.
+- Schema: `priceAmount`, `priceCurrency`, `priceSource` + index mata uang.
+- `priceIdr` **sengaja tetap null**. Sumbernya RRP negara pertama terbit
+  (GBP/CAD/JPY/INR). Konversi dilakukan terpisah dengan kurs yang tercatat
+  agar bisa diaudit — prinsip yang sama dengan keputusan "jangan auto-convert".
+- Device tanpa harga → `null`, bukan `0`.
+
+Diverifikasi pada 4 halaman live: iPhone 16 Pro Max `1949 GBP`,
+Galaxy S24 Ultra `2279.99 CAD`, Pixel 9 Pro XL `192900 JPY`,
+Poco C71 `7499 INR` — 4/4 mata uang benar.
+
+**Temuan 2 — tiga bug kanonisasi yang merusak URL & pencarian.**
+
+Audit 122 model di DB menemukan canonical yang tidak bisa dicari orang
+(`91935ec`):
+
+| Bug | Gejala | Perbaikan |
+|---|---|---|
+| F2a | `OnePlus 12` → `12` (URL `/hp/12`) | Buang prefix merek hanya bila sisa nama masih punya kata bermakna; jaring pengaman mengembalikan merek jika canonical cuma angka/kode |
+| F2b | `Nothing Phone (2)` → `Phone` (tabrakan dengan Phone (1)/(2a)) | Nomor generasi (`2`, `2a`) dan tahun (`2024`) dipertahankan; hanya nama kode pabrik ≥2 kata (`Rosella`) yang dibuang |
+| F2c | `Poco C71 4G Top Edition` → `Poco C71 4G Top` | `Top`/`Premium`/`Standard`/`Plus` ditarik ke varian saat potong di `Edition` |
+
+Ditambah 13 regression test. Suite penuh: **210 test hijau**.
+
+**Yang masih terbuka di Fase 1:** `priceAmount`/`priceCurrency` masih 0 dari
+122 baris — kolomnya ada, tapi perlu re-scrape agar terisi. Acceptance
+criteria `priceIdr` terisi belum terpenuhi dan **tidak boleh** dipaksa dengan
+konversi langsung; butuh tabel `FxRate` + sumber harga lokal (F4b).
+
 ### 5.3 Hub Merek
 
 Buat rute baru `src/app/(site)/merek/[slug]/page.tsx`:
