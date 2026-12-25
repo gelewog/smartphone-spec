@@ -36,6 +36,9 @@ next-env.d.ts
 # database dump lokal (jangan commit data)
 /backups
 *.dump
+# database sqlite lokal (dev/prisma) — bukan sumber kebenaran, pakai Postgres
+/prisma/*.db
+/prisma/*.db-journal
 
 # memori/konteks agen AI (lokal saja)
 /.memory
