@@ -38,6 +38,15 @@ model Device {
   variantOfId String?
   variantOf   Device?  @relation("DeviceVariant", fields: [variantOfId], references: [id], onDelete: SetNull)
   variants    Device[] @relation("DeviceVariant")
+  /**
+   * Slug lama yang pernah dipakai perangkat ini, terbaru di akhir.
+   *
+   * Diisi saat slug diganti (mis. penggabungan varian menormalkan slug induk
+   * menjadi slug kanonik). Halaman `/perangkat/[slug]` memeriksa kolom ini
+   * dan me-redirect permanen ke slug sekarang, sehingga URL yang sudah
+   * terindeks tidak berubah menjadi 404.
+   */
+  slugHistory String[] @default([]) @map("slug_history")
   year        Int
   status      String   @default("released") // released | upcoming | discontinued
   imageUrl    String?
@@ -94,6 +103,9 @@ model Device {
   weight     Int?
   build      String?
 
+  // Fitur datasheet (ikon phonedb.net): [{name, iconUrl}]
+  features Json? @db.Json
+
   // Harga & Kanonisasi (Fase 1)
   /**
    * Harga yang tercantum di sumber, APA ADANYA — angka + mata uang aslinya.
@@ -117,6 +129,12 @@ model Device {
    * Harga retail resmi dalam Rupiah (nullable = belum ada data).
    */
   priceIdr       Decimal?  @map("price_idr")
+  /**
+   * Batas atas rentang harga dalam Rupiah, untuk perangkat yang dijual dalam
+   * beberapa varian (mis. 64 GB Rp 2.299.000 – 128 GB Rp 2.699.000).
+   * `null` berarti harga tunggal — tampilkan `priceIdr` saja.
+   */
+  priceMaxIdr    Decimal?  @map("price_max_idr")
   /**
    * Waktu terakhir harga diverifikasi/diupdate.
    */
