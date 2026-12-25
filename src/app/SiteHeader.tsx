@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { deviceModelName } from '@/lib/device-name';
 import {
   Suspense,
   useCallback,
@@ -77,6 +78,7 @@ interface Suggestion {
   slug: string;
   brand: string;
   model: string;
+  canonicalName?: string | null;
   imageUrl: string | null;
   url: string;
 }
@@ -275,7 +277,13 @@ function SuggestField({
               </span>
               <span className="header-suggest-text">
                 <span className="header-suggest-brand">{item.brand}</span>
-                <span className="header-suggest-model">{item.model}</span>
+                <span className="header-suggest-model">
+                  {deviceModelName({
+                    brandName: item.brand,
+                    model: item.model,
+                    canonicalName: item.canonicalName,
+                  })}
+                </span>
               </span>
             </li>
           ))}

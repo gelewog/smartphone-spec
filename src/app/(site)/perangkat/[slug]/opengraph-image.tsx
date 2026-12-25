@@ -1,4 +1,5 @@
 import { ImageResponse } from 'next/og';
+import { deviceModelName } from '@/lib/device-name';
 import { prisma } from '@/lib/prisma';
 
 /**
@@ -49,6 +50,7 @@ export default async function DeviceOpenGraphImage({
     select: {
       model: true,
       year: true,
+      canonicalName: true,
       displaySize: true,
       ram: true,
       storage: true,
@@ -60,7 +62,16 @@ export default async function DeviceOpenGraphImage({
   // Device arsip/draft dan slug tak dikenal tetap harus menghasilkan gambar —
   // crawler yang meminta OG image tidak boleh mendapat 500.
   const brandName = device?.brand.name ?? 'SmartSpec';
-  const modelName = device ? truncate(device.model, MAX_MODEL_CHARS) : 'Spesifikasi smartphone';
+  const modelName = device
+    ? truncate(
+        deviceModelName({
+          brandName: device.brand.name,
+          model: device.model,
+          canonicalName: device.canonicalName,
+        }),
+        MAX_MODEL_CHARS,
+      )
+    : 'Spesifikasi smartphone';
   const highlights = device ? buildHighlights(device) : [];
   const yearLabel = device?.year ? String(device.year) : '';
 

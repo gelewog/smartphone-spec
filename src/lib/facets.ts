@@ -22,6 +22,8 @@
 export interface FacetDevice {
   slug: string;
   model: string;
+  /** Bentuk ringkas nama model (hasil merge scrape). `null` = data lama. */
+  canonicalName?: string | null;
   year: number;
   imageUrl: string | null;
   /** Harga retail Rupiah; `null` = belum ada data (kondisi dataset sekarang). */

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { deviceModelName } from '@/lib/device-name';
 
 /**
  * Endpoint API publik: GET /api/devices?slugs=slug-a,slug-b
@@ -17,6 +18,7 @@ const SELECT = {
   slug: true,
   brand: { select: { name: true, slug: true } },
   model: true,
+  canonicalName: true,
   year: true,
   status: true,
   imageUrl: true,
@@ -60,6 +62,12 @@ export async function GET(request: Request) {
     .filter((d) => d != null)
     .map((d) => ({
       ...d,
+      // Nama tampilan siap pakai: bentuk ringkas, bukan judul scrape mentah.
+      displayModel: deviceModelName({
+        brandName: d.brand.name,
+        model: d.model,
+        canonicalName: d.canonicalName,
+      }),
       // Perkaya dengan ringkasan spesifikasi siap tampil.
       display: d.displaySize != null ? `${d.displaySize}"` : null,
       ram: d.ram != null ? `${d.ram} GB` : null,

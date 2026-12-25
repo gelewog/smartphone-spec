@@ -10,6 +10,7 @@ import {
 } from '@/lib/facets';
 import { getFacetDevices, getFacetPageData, getLastUpdated } from '@/lib/facet-data';
 import { absoluteUrl } from '@/lib/site-url';
+import { deviceFullName, deviceModelName } from '@/lib/device-name';
 import { formatStorage } from '@/lib/utils';
 import styles from '../page.module.css';
 
@@ -119,7 +120,11 @@ export default async function FacetPage({
     itemListElement: devices.map((device, i) => ({
       '@type': 'ListItem',
       position: i + 1,
-      name: `${device.brand.name} ${device.model}`,
+      name: deviceFullName({
+        brandName: device.brand.name,
+        model: device.model,
+        canonicalName: device.canonicalName,
+      }),
       url: absoluteUrl(`/perangkat/${device.slug}`),
     })),
   };
@@ -232,7 +237,11 @@ export default async function FacetPage({
                 <Link
                   href={`/perangkat/${device.slug}`}
                   className={styles.card}
-                  aria-label={`${device.brand.name} ${device.model} — ${device.year}`}
+                  aria-label={`${deviceFullName({
+                    brandName: device.brand.name,
+                    model: device.model,
+                    canonicalName: device.canonicalName,
+                  })} — ${device.year}`}
                 >
                   {device.imageUrl ? (
                     <img
@@ -245,12 +254,22 @@ export default async function FacetPage({
                     />
                   ) : (
                     <span className={styles.thumbFallback} aria-hidden="true">
-                      {device.model.charAt(0)}
+                      {deviceModelName({
+                        brandName: device.brand.name,
+                        model: device.model,
+                        canonicalName: device.canonicalName,
+                      }).charAt(0)}
                     </span>
                   )}
                   <span className={styles.cardBody}>
                     <span className={styles.cardBrand}>{device.brand.name}</span>
-                    <span className={styles.cardName}>{device.model}</span>
+                    <span className={styles.cardName}>
+                      {deviceModelName({
+                        brandName: device.brand.name,
+                        model: device.model,
+                        canonicalName: device.canonicalName,
+                      })}
+                    </span>
                     <span className={styles.cardSpecs}>
                       {specLine(device) || `${device.year}`}
                     </span>

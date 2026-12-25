@@ -8,12 +8,15 @@ import {
   removeFavorite,
 } from '@/lib/favorites';
 import { HeartIcon, CloseIcon } from '@/components/icons';
+import { deviceFullName, deviceModelName } from '@/lib/device-name';
 import styles from './page.module.css';
 
 interface FavDevice {
   slug: string;
   brand: { name: string; slug: string };
   model: string;
+  canonicalName?: string | null;
+  displayModel?: string;
   year: number;
   status: string;
   imageUrl: string | null;
@@ -133,7 +136,11 @@ export default function FavoritPage() {
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={d.imageUrl}
-                        alt={`${d.brand.name} ${d.model}`}
+                        alt={deviceFullName({
+                          brandName: d.brand.name,
+                          model: d.model,
+                          canonicalName: d.canonicalName,
+                        })}
                         width={280}
                         height={210}
                         loading="lazy"
@@ -149,7 +156,14 @@ export default function FavoritPage() {
                   </div>
                   <div className={styles.cardBody}>
                     <span className={styles.cardBrand}>{d.brand.name}</span>
-                    <h2 className={styles.cardModel}>{d.model}</h2>
+                    <h2 className={styles.cardModel}>
+                      {d.displayModel ??
+                        deviceModelName({
+                          brandName: d.brand.name,
+                          model: d.model,
+                          canonicalName: d.canonicalName,
+                        })}
+                    </h2>
                     <ul className={styles.miniSpecs}>
                       <li>{d.display ?? '—'}</li>
                       <li>{d.ram ?? '—'}</li>
@@ -167,7 +181,11 @@ export default function FavoritPage() {
                   type="button"
                   className={styles.removeBtn}
                   onClick={() => handleRemove(d.slug)}
-                  aria-label={`Hapus ${d.brand.name} ${d.model} dari favorit`}
+                  aria-label={`Hapus ${deviceFullName({
+                    brandName: d.brand.name,
+                    model: d.model,
+                    canonicalName: d.canonicalName,
+                  })} dari favorit`}
                   title="Hapus dari favorit"
                 >
                   <CloseIcon size={13} />

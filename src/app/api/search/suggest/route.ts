@@ -5,6 +5,7 @@ import {
   fuzzySearchQuery,
   type FuzzyHit,
 } from '@/lib/fuzzy-search';
+import { deviceModelName } from '@/lib/device-name';
 
 /**
  * Endpoint API publik: GET /api/search/suggest?q=<teks>
@@ -45,7 +46,11 @@ export async function GET(request: Request) {
       suggestions: hits.map((d) => ({
         slug: d.slug,
         brand: d.brandName,
-        model: d.model,
+        model: deviceModelName({
+          brandName: d.brandName,
+          model: d.model,
+          canonicalName: d.canonicalName,
+        }),
         canonicalName: d.canonicalName || undefined,
         imageUrl: d.imageUrl,
         url: `/perangkat/${d.slug}`,

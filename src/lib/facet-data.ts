@@ -18,6 +18,7 @@ import {
 const FACET_DEVICE_SELECT = {
   slug: true,
   model: true,
+  canonicalName: true,
   year: true,
   imageUrl: true,
   priceIdr: true,
@@ -49,6 +50,7 @@ function toNumber(value: unknown): number | null {
 function toFacetDevice(row: {
   slug: string;
   model: string;
+  canonicalName?: string | null;
   year: number;
   imageUrl: string | null;
   priceIdr: unknown;

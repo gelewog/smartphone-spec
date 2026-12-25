@@ -4,6 +4,7 @@ import styles from './page.module.css';
 import { prisma } from '@/lib/prisma';
 import { statusLabel } from '@/lib/utils';
 import { absoluteUrl } from '@/lib/site-url';
+import { deviceFullName, deviceModelName } from '@/lib/device-name';
 
 export const revalidate = 3600;
 
@@ -158,7 +159,11 @@ export default async function HomePage() {
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={hero.imageUrl}
-                        alt={`${hero.brand.name} ${hero.model}`}
+                        alt={deviceFullName({
+                          brandName: hero.brand.name,
+                          model: hero.model,
+                          canonicalName: hero.canonicalName,
+                        })}
                         width={320}
                         height={320}
                         loading="eager"
@@ -171,7 +176,13 @@ export default async function HomePage() {
                   </div>
                   <div className={styles.heroCardBody}>
                     <span className={styles.heroCardBrand}>{hero.brand.name}</span>
-                    <h2 className={styles.heroCardModel}>{hero.model}</h2>
+                    <h2 className={styles.heroCardModel}>
+                      {deviceModelName({
+                        brandName: hero.brand.name,
+                        model: hero.model,
+                        canonicalName: hero.canonicalName,
+                      })}
+                    </h2>
                     <ul className={styles.heroCardSpecs}>
                       <li>
                         <span>Layar</span>
@@ -233,7 +244,11 @@ export default async function HomePage() {
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={d.imageUrl}
-                        alt={`${d.brand.name} ${d.model}`}
+                        alt={deviceFullName({
+                          brandName: d.brand.name,
+                          model: d.model,
+                          canonicalName: d.canonicalName,
+                        })}
                         width={300}
                         height={300}
                         loading="lazy"
@@ -249,7 +264,13 @@ export default async function HomePage() {
                   </div>
                   <div className={styles.cardBody}>
                     <span className={styles.cardBrand}>{d.brand.name}</span>
-                    <h3 className={styles.cardModel}>{d.model}</h3>
+                    <h3 className={styles.cardModel}>
+                      {deviceModelName({
+                        brandName: d.brand.name,
+                        model: d.model,
+                        canonicalName: d.canonicalName,
+                      })}
+                    </h3>
                     <ul className={styles.cardSpecs}>
                       <li title="Ukuran layar">
                         {d.displaySize != null ? `${d.displaySize}"` : '—'}

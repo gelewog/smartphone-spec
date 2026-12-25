@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma';
 import { brandLogoUrl } from '@/lib/brand-logo';
 import { absoluteUrl } from '@/lib/site-url';
 import { getFacetsForBrand } from '@/lib/facet-data';
+import { deviceModelName } from '@/lib/device-name';
 import styles from '../page.module.css';
 
 // ISR per merek — revalidate saat dataset berubah.
@@ -113,7 +114,11 @@ export default async function MerekHubPage({ params }: Props) {
               <Link
                 href={`/perangkat/${device.slug}`}
                 className={styles.card}
-                aria-label={`${device.model} — ${device.year}`}
+                aria-label={`${deviceModelName({
+                  brandName: brand.name,
+                  model: device.model,
+                  canonicalName: device.canonicalName,
+                })} — ${device.year}`}
               >
                 {device.imageUrl ? (
                   <img
@@ -126,11 +131,19 @@ export default async function MerekHubPage({ params }: Props) {
                   />
                 ) : (
                   <span className={styles.initial} aria-hidden="true">
-                    {device.model.charAt(0)}
+                    {deviceModelName({
+                      brandName: brand.name,
+                      model: device.model,
+                      canonicalName: device.canonicalName,
+                    }).charAt(0)}
                   </span>
                 )}
                 <span className={styles.name}>
-                  {device.model}
+                  {deviceModelName({
+                    brandName: brand.name,
+                    model: device.model,
+                    canonicalName: device.canonicalName,
+                  })}
                   <span style={{ fontSize: '0.8rem', color: 'var(--fg-muted, #8a8f98)', fontWeight: 400 }}>
                     {' '}{device.year}
                   </span>
