@@ -117,7 +117,9 @@ async def main():
                     tag = "OK " if r >= need else "LOW"
                     if r < need:
                         problems.append((theme, label, round(r, 2), fg, bg))
-                    print(f"  {tag} {label:16s} {r:5.2f} (need {need}) {size:>6s} w{weight:<4s} {fg} on {bg}")
+                    print(
+                        f"  {tag} {label:16s} {r:5.2f} (need {need}) {size:>6s} w{weight:<4s} {fg} on {bg}"
+                    )
                 except Exception as e:
                     print("  ??", label, fg, bg, e)
 

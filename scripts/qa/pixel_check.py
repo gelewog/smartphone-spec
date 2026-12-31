@@ -5,9 +5,7 @@ import os
 import struct
 import zlib
 
-DIR = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "..", "..", "projects-proof"
-)
+DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "projects-proof")
 
 
 def read_png(path):

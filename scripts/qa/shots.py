@@ -21,9 +21,7 @@ async def shoot(page, name, url, theme, width=1360, height=950):
     await page.wait_for_timeout(400)
     path = os.path.join(OUT, f"ui-{name}-{theme}.png")
     await page.screenshot(path=path, full_page=False)
-    bg = await page.evaluate(
-        "getComputedStyle(document.body).backgroundColor"
-    )
+    bg = await page.evaluate("getComputedStyle(document.body).backgroundColor")
     fg = await page.evaluate("getComputedStyle(document.body).color")
     print(f"{name:10s} {theme:5s} body bg={bg} color={fg} -> {path}")
 

@@ -40,9 +40,7 @@ async def main():
         # drawer terbuka (mobile, light)
         page = await browser.new_page(viewport={"width": 390, "height": 760})
         await page.goto(BASE + "/", wait_until="networkidle")
-        await page.evaluate(
-            "document.documentElement.setAttribute('data-theme','light')"
-        )
+        await page.evaluate("document.documentElement.setAttribute('data-theme','light')")
         await page.locator(".nav-toggle").click()
         await page.wait_for_timeout(500)
         path = os.path.join(OUT, "header-drawer-open-light.png")
@@ -53,9 +51,7 @@ async def main():
         # search row terbuka (mobile, dark)
         page = await browser.new_page(viewport={"width": 390, "height": 420})
         await page.goto(BASE + "/", wait_until="networkidle")
-        await page.evaluate(
-            "document.documentElement.setAttribute('data-theme','dark')"
-        )
+        await page.evaluate("document.documentElement.setAttribute('data-theme','dark')")
         await page.locator(".header-search-toggle").click()
         await page.wait_for_timeout(450)
         path = os.path.join(OUT, "header-search-open-dark.png")

@@ -72,9 +72,7 @@ async def main():
 
         print("--- desktop: focus ring pada nav ---")
         await page.locator(".nav-link").first.focus()
-        ring = await page.evaluate(
-            "getComputedStyle(document.activeElement).boxShadow"
-        )
+        ring = await page.evaluate("getComputedStyle(document.activeElement).boxShadow")
         check("nav-link punya focus ring", ring != "none", ring[:40])
 
         await page.close()

@@ -67,7 +67,9 @@ async def main():
             print(f"\n=== {width}px (header {r['headerH']}px, overflow {r['overflow']}) ===")
             for k, v in r["items"].items():
                 if v:
-                    print(f"  {k:10s} x={v['x']:7.1f} w={v['w']:6.1f} h={v['h']:5.1f} cy={v['cy']:6.1f}")
+                    print(
+                        f"  {k:10s} x={v['x']:7.1f} w={v['w']:6.1f} h={v['h']:5.1f} cy={v['cy']:6.1f}"
+                    )
             print("  gaps:", ", ".join(f"{a}={b}" for a, b in r["gaps"]))
             cys = [c for _, c in r["centers"]]
             if cys:

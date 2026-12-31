@@ -136,12 +136,24 @@ async def main():
                     big = r["size"] >= 24 or (r["size"] >= 18.66 and int(r["weight"]) >= 700)
                     need = 3.0 if big else 4.5
                     if worst and worst[0] < need:
-                        bad.append((round(worst[0], 2), need, r["tag"], r["cls"], r["text"], r["color"], worst[1]))
+                        bad.append(
+                            (
+                                round(worst[0], 2),
+                                need,
+                                r["tag"],
+                                r["cls"],
+                                r["text"],
+                                r["color"],
+                                worst[1],
+                            )
+                        )
                 total += len(bad)
                 flag = "CLEAN" if not bad else f"{len(bad)} ISSUE(S)"
                 print(f"{name:9s} {theme:5s} {len(rows):4d} nodes  {flag}")
                 for v in bad[:10]:
-                    print(f"    {v[0]:5.2f} < {v[1]}  <{v[2]} '{v[3]}'>  \"{v[4][:30]}\"  {v[5]} on {v[6]}")
+                    print(
+                        f"    {v[0]:5.2f} < {v[1]}  <{v[2]} '{v[3]}'>  \"{v[4][:30]}\"  {v[5]} on {v[6]}"
+                    )
 
         print("\nTOTAL REAL ISSUES:", total)
         await b.close()

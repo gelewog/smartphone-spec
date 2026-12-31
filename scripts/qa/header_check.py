@@ -73,9 +73,7 @@ async def main():
             "Escape menutup drawer",
             await page.locator(".nav-drawer").get_attribute("aria-hidden") == "true",
         )
-        focused = await page.evaluate(
-            "document.activeElement && document.activeElement.className"
-        )
+        focused = await page.evaluate("document.activeElement && document.activeElement.className")
         check("fokus kembali ke hamburger", "nav-toggle" in str(focused), str(focused))
 
         # toggle pencarian mobile
@@ -136,20 +134,14 @@ async def main():
         await page.locator("h1").first.click()
         await page.keyboard.press("/")
         await page.wait_for_timeout(150)
-        focused = await page.evaluate(
-            "document.activeElement && document.activeElement.id"
-        )
+        focused = await page.evaluate("document.activeElement && document.activeElement.id")
         check("pintasan '/' fokus ke cari", focused == "header-q", str(focused))
 
         # elevasi saat scroll
-        before = await page.evaluate(
-            "document.querySelector('.site-header').className"
-        )
+        before = await page.evaluate("document.querySelector('.site-header').className")
         await page.evaluate("window.scrollTo(0, 400)")
         await page.wait_for_timeout(250)
-        after = await page.evaluate(
-            "document.querySelector('.site-header').className"
-        )
+        after = await page.evaluate("document.querySelector('.site-header').className")
         check("kelas is-scrolled muncul", "is-scrolled" in after, f"{before} -> {after}")
 
         # active state katalog
@@ -173,9 +165,7 @@ async def main():
         # ---------------- dark mode ----------------
         page = await browser.new_page(viewport={"width": 390, "height": 844})
         await page.goto(BASE + "/", wait_until="networkidle")
-        await page.evaluate(
-            "document.documentElement.setAttribute('data-theme','dark')"
-        )
+        await page.evaluate("document.documentElement.setAttribute('data-theme','dark')")
         await page.locator(".nav-toggle").click()
         await page.wait_for_timeout(350)
         print("--- dark mode ---")

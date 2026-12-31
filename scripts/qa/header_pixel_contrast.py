@@ -35,7 +35,7 @@ def ratio(c1, c2):
 
 def analyse(path, box, label):
     img = Image.open(path).convert("RGB")
-    x, y, w, h = [int(round(v * SCALE)) for v in box]
+    x, y, w, h = (int(round(v * SCALE)) for v in box)
 
     # --- latar: strip 2px di bagian atas, diinset 30% agar bebas sudut bulat
     inset = int(w * 0.3)
@@ -89,15 +89,15 @@ async def main():
             )
             await page.wait_for_timeout(500)
             shot = f"{TMP}/hdr-{theme}.png"
-            await page.screenshot(
-                path=shot, clip={"x": 0, "y": 0, "width": 1360, "height": 63}
-            )
+            await page.screenshot(path=shot, clip={"x": 0, "y": 0, "width": 1360, "height": 63})
             boxes = await page.evaluate(BOXES_JS)
             print(f"\n=== {theme} @1360 (piksel nyata) ===")
             for key, bx in boxes.items():
                 if not bx:
                     continue
-                results.append((theme, key, analyse(shot, (bx["x"], bx["y"], bx["w"], bx["h"]), key)))
+                results.append(
+                    (theme, key, analyse(shot, (bx["x"], bx["y"], bx["w"], bx["h"]), key))
+                )
             await page.close()
 
         for theme in ("light", "dark"):
@@ -133,7 +133,9 @@ async def main():
             for key, bx in boxes.items():
                 if not bx:
                     continue
-                results.append((theme, key, analyse(shot, (bx["x"], bx["y"], bx["w"], bx["h"]), key)))
+                results.append(
+                    (theme, key, analyse(shot, (bx["x"], bx["y"], bx["w"], bx["h"]), key))
+                )
             await page.close()
 
         await browser.close()

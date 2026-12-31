@@ -61,8 +61,12 @@ async def main():
         print(f"6. fresh ctx, system=dark -> data-theme={t4} bg={bg4}")
 
         # 7. icon visibility logic
-        sun = await p2.evaluate("getComputedStyle(document.querySelector('.theme-toggle .icon-sun')).display")
-        moon = await p2.evaluate("getComputedStyle(document.querySelector('.theme-toggle .icon-moon')).display")
+        sun = await p2.evaluate(
+            "getComputedStyle(document.querySelector('.theme-toggle .icon-sun')).display"
+        )
+        moon = await p2.evaluate(
+            "getComputedStyle(document.querySelector('.theme-toggle .icon-moon')).display"
+        )
         print(f"7. dark theme icons: sun={sun} moon={moon}")
 
         await b.close()

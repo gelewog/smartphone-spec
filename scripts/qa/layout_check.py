@@ -88,7 +88,9 @@ async def main():
             print(f"  toggle   {d['toggle']} r={d['toggleRadius']}")
             print(f"  cta      {d['cta']}")
             print(f"  h1       size={d['h1Size']} h={d['h1']['h']}")
-            print(f"  gridCols={d['gridCols']}  overflowX={d['overflowX']}  overlaps={d['overlaps']}")
+            print(
+                f"  gridCols={d['gridCols']}  overflowX={d['overflowX']}  overlaps={d['overlaps']}"
+            )
             if d["wide"]:
                 print(f"  WIDE: {d['wide']}")
 

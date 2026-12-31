@@ -56,32 +56,34 @@ async def main():
         print("--- 1024px: tab order (baris cari tertutup) ---")
 
         cur, seen = await tab_until(page, lambda c: c.get("label") == "Buka pencarian")
-        order = [f"{c['tag']}#{c['id']}{'[' + c['label'] + ']' if c['label'] else ''}"
-                 for c in seen]
+        order = [
+            f"{c['tag']}#{c['id']}{'[' + c['label'] + ']' if c['label'] else ''}" for c in seen
+        ]
         for i, o in enumerate(order, 1):
             print(f"   {i:2d}. {o}")
 
         check("tombol cari tercapai via Tab", cur is not None)
-        check("baris cari tertutup tidak pernah difokus",
-              not any(c.get("inRow") for c in seen))
-        check("logo & nav lebih dulu dari tombol cari",
-              any(c.get("label", "").startswith("SmartSpec") for c in seen))
+        check("baris cari tertutup tidak pernah difokus", not any(c.get("inRow") for c in seen))
+        check(
+            "logo & nav lebih dulu dari tombol cari",
+            any(c.get("label", "").startswith("SmartSpec") for c in seen),
+        )
 
         # ---------- buka baris cari lewat Enter ----------
         print("--- 1024px: buka baris cari via Enter ---")
         await page.keyboard.press("Enter")
         await page.wait_for_timeout(450)
         cur = await current(page)
-        check("fokus otomatis masuk ke input cari",
-              cur.get("id") == "header-search-mobile", str(cur))
+        check(
+            "fokus otomatis masuk ke input cari", cur.get("id") == "header-search-mobile", str(cur)
+        )
         check("input berada di dalam baris cari", cur.get("inRow"))
 
         # Tab berikutnya harus keluar dari header (baris cari elemen terakhir)
         await page.keyboard.press("Tab")
         await page.wait_for_timeout(80)
         nxt = await current(page)
-        check("Tab dari input keluar header ke konten",
-              not nxt.get("inHeader"), str(nxt))
+        check("Tab dari input keluar header ke konten", not nxt.get("inHeader"), str(nxt))
 
         # Shift+Tab kembali ke dalam baris cari
         await page.keyboard.press("Shift+Tab")
