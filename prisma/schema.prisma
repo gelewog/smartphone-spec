@@ -16,80 +16,57 @@ model Brand {
   updatedAt DateTime @updatedAt
 }
 
+model FxRate {
+  code      String   @id @map("code")
+  rateToIdr Decimal? @map("rate_to_idr") @db.Decimal(18, 6)
+  source    String?  @map("source")
+  fetchedAt DateTime  @map("fetched_at") @default(now())
+  updatedAt DateTime? @map("updated_at") @default(now())
+  createdAt DateTime? @map("created_at") @default(now())
+}
+
 model Device {
   id          String   @id @default(cuid())
   slug        String   @unique
   brandId     String
   brand       Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
   model       String
-  /**
-   * Status publikasi halaman perangkat.
-   * - `published` — tampil di katalog, sitemap, dan bisa diindeks crawler.
-   * - `draft`     — varian duplikat dari device lain; halaman tetap bisa
-   * diakses lewat slug langsung tapi tidak masuk listing,
-   * tidak masuk sitemap, dan `noindex`.
-   * - `archived`  — data lama/tidak relevan (mis. PDA pra-2006); tidak
-   * ditampilkan sama sekali di permukaan publik.
-   */
   visibility  String   @default("published")
-  /**
-   * Menunjuk ke device induk bila baris ini varian (storage/wilayah/edisi).
-   */
   variantOfId String?
   variantOf   Device?  @relation("DeviceVariant", fields: [variantOfId], references: [id], onDelete: SetNull)
   variants    Device[] @relation("DeviceVariant")
-  /**
-   * Slug lama yang pernah dipakai perangkat ini, terbaru di akhir.
-   *
-   * Diisi saat slug diganti (mis. penggabungan varian menormalkan slug induk
-   * menjadi slug kanonik). Halaman `/perangkat/[slug]` memeriksa kolom ini
-   * dan me-redirect permanen ke slug sekarang, sehingga URL yang sudah
-   * terindeks tidak berubah menjadi 404.
-   */
   slugHistory String[] @default([]) @map("slug_history")
   year        Int
-  status      String   @default("released") // released | upcoming | discontinued
+  status      String   @default("released")
   imageUrl    String?
-  /**
-   * Seluruh gambar perangkat (utama + gallery), relatif ke /uploads/.
-   */
   images      String[] @default([])
   colors      String?
-  /**
-   * ID perangkat di phonedb.net (null bila diinput manual).
-   */
   phonedbId   Int?     @unique
 
-  // Display
   displaySize        Float?
   displayType        String?
   displayResolution  String?
   displayRefreshRate Int?
   displayProtection  String?
 
-  // Platform
   chipset String?
   cpu     String?
   gpu     String?
   os      String?
 
-  // Memory
   ram               Int?
   storage           Int?
   storageExpandable Boolean @default(false)
   cardSlot          String?
 
-  // Camera
   rearCamera     String?
   rearCameraSpec String?
   frontCamera    String?
   video          String?
 
-  // Battery
   batteryCapacity Int?
   charging        String?
 
-  // Comms
   wifi            String?
   bluetooth       String?
   usb             String?
@@ -98,55 +75,49 @@ model Device {
   sim             String?
   waterResistance String?
 
-  // Body
   dimensions String?
   weight     Int?
   build      String?
 
-  // Fitur datasheet (ikon phonedb.net): [{name, iconUrl}]
   features Json? @db.Json
 
-  // Harga & Kanonisasi (Fase 1)
   /**
-   * Harga yang tercantum di sumber, APA ADANYA — angka + mata uang aslinya.
-   * Kenapa tidak langsung diisi ke `priceIdr`: phonedb.net mencantumkan harga
-   * RRP untuk negara pertama kali perangkat terbit, dan mata uangnya berbeda
-   * tiap perangkat (GBP, CAD, JPY, ...). Menyalin "1949 GBP" ke kolom Rupiah
-   * menghasilkan harga yang salah ~300x tanpa terlihat salah. Konversi ke IDR
-   * dilakukan terpisah, dengan kurs yang tercatat.
+   * Harga acuan RILIS dari phonedb.net (RRP negara pertama terbit), apa adanya
+   * tanpa konversi. Fakta historis — BUKAN harga pasar Indonesia, jadi tidak
+   * boleh dipakai mengisi `priceIdr` tanpa kurs eksplisit + keputusan manusia.
    */
-  priceAmount   Decimal? @map("price_amount") @db.Decimal(14, 2)
-  /**
-   * Kode ISO-4217 mata uang `priceAmount`, mis. "GBP".
-   */
-  priceCurrency String?  @map("price_currency")
-  /**
-   * Asal harga, mis. "phonedb" atau "manual".
-   */
-  priceSource   String?  @map("price_source")
+  releasePriceAmount   Decimal?  @map("release_price_amount") @db.Decimal(14, 2)
+  releasePriceCurrency String?   @map("release_price_currency")
+  releasePriceRaw      String?   @map("release_price_raw")
+  releasePriceSource   String?   @map("release_price_source")
+  releasePriceAt       DateTime? @map("release_price_at")
+
+  /** Harga manual (admin) — prioritas utama untuk UI publik. */
+  priceIdr       Decimal?  @map("price_idr")
+  priceMaxIdr    Decimal?  @map("price_max_idr")
+  priceUpdatedAt DateTime? @map("price_updated_at")
+  priceSource    String?   @map("price_source")
 
   /**
-   * Harga retail resmi dalam Rupiah (nullable = belum ada data).
+   * Estimasi harga pasar (median listing marketplace, lihat `market-price.ts`).
+   * Hanya dipakai bila harga manual tidak ada / basi. Ini ESTIMASI, bukan
+   * penawaran satu penjual — tidak boleh menjadi JSON-LD `Offer`.
    */
-  priceIdr       Decimal?  @map("price_idr")
-  /**
-   * Batas atas rentang harga dalam Rupiah, untuk perangkat yang dijual dalam
-   * beberapa varian (mis. 64 GB Rp 2.299.000 – 128 GB Rp 2.699.000).
-   * `null` berarti harga tunggal — tampilkan `priceIdr` saja.
-   */
-  priceMaxIdr    Decimal?  @map("price_max_idr")
-  /**
-   * Waktu terakhir harga diverifikasi/diupdate.
-   */
-  priceUpdatedAt DateTime? @map("price_updated_at")
-  /**
-   * Nama ringkas kanonik device, mis. "Xiaomi Redmi A5 4G" (tanpa Edition/Wilayah/Storage).
-   */
+  marketPriceIdr         Decimal?  @map("market_price_idr")
+  marketPriceUpdatedAt   DateTime? @map("market_price_updated_at")
+  marketPriceSampleCount Int?      @map("market_price_sample_count")
+
+  views          Int       @default(0) @map("views")
+  viewsUpdatedAt DateTime? @map("views_updated_at")
+
+  ratingAvg      Decimal?  @map("rating_avg")
+  ratingCount    Int?      @map("rating_count")
+
   canonicalName  String?   @map("canonical_name")
-  /**
-   * Daftar varian storage/wilayah/edisi sebagai JSON array, mis. ["Premium Edition IN", "Standard EU"].
-   */
   variantNames   Json?     @map("variant_names")
+  reviews        Review[]
+  articles       Article[]
+  priceSnapshots PriceSnapshot[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -160,5 +131,72 @@ model Device {
   @@index([has5g])
   @@index([nfc])
   @@index([priceIdr])
-  @@index([priceCurrency])
+  @@index([marketPriceIdr])
+  @@index([views])
+  @@index([ratingAvg])
+  @@index([ratingCount])
+  @@index([canonicalName])
+}
+
+model Article {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  title       String
+  excerpt     String
+  body        String   @db.Text
+  coverUrl    String?
+  category    String   // news | rumor | guide | review
+  publishedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  author      String
+  deviceId    String?
+  device      Device?  @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([category, publishedAt])
+}
+
+model Review {
+  id            String   @id @default(cuid())
+  deviceId      String   @unique
+  device        Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  scoreDesign   Float
+  scoreDisplay  Float
+  scorePerf     Float
+  scoreCamera   Float
+  scoreBattery  Float
+  scoreSoftware Float
+  scoreOverall  Float
+  pros          String[]
+  cons          String[]
+  verdict       String   @db.Text
+  reviewedAt    DateTime @default(now())
+}
+
+/**
+ * Satu hasil observasi harga pasar (listing marketplace) untuk sebuah device.
+ *
+ * Disimpan per baris supaya bisa diaudit dan dihitung ulang: estimasi
+ * (`Device.marketPriceIdr`) hanyalah median dari snapshot yang lolos validasi
+ * (`isValidMarketListing`) pada `takenAt` terbaru. Tanpa tabel ini, angka
+ * median tidak bisa ditelusuri asalnya dan tidak bisa diperbaiki.
+ */
+model PriceSnapshot {
+  id         String   @id @default(cuid())
+  deviceId   String
+  device     Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  /** Nama sumber pencarian, mis. "serpapi:google_shopping". */
+  source     String
+  /** Judul listing apa adanya (untuk audit kecocokan model). */
+  title      String
+  priceIdr   Decimal  @map("price_idr")
+  url        String?
+  seller     String?
+  /** Waktu observasi (bukan waktu tulis baris). */
+  takenAt    DateTime @default(now()) @map("taken_at")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([deviceId, source, url, takenAt])
+  @@index([deviceId, takenAt])
+  @@index([source])
 }
