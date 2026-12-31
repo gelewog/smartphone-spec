@@ -51,3 +51,23 @@ defined.txt
 # bytecode python (regenerable)
 __pycache__/
 *.pyc
+
+# database sqlite lokal di root
+/dev.db
+
+# binary tool lokal (cloudflared 40MB) + log tunnel
+/.bin
+/.tmp
+
+# state sesi/probe agen AI (lokal saja, bukan kode aplikasi)
+/.livechat
+/src/.livechat
+
+# hasil mentah scraping browser (regenerable, ~6MB HTML)
+/scripts/qa/browser_scrape
+
+# log scraping (regenerable)
+/scripts/qa/*.log
+
+# dump backup data scraping
+/scripts/qa/phonedb_data.*.json

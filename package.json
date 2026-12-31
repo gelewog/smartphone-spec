@@ -12,12 +12,15 @@
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
     "db:setup": "prisma db push && tsx prisma/seed.ts",
+    "fx:fetch": "tsx scripts/fetch_fx.ts",
+    "fx:check": "tsx scripts/fetch_fx.ts --dry-run",
     "scrape:import": "tsx scripts/phonedb_import.ts",
     "scrape:backfill": "tsx scripts/phonedb_backfill_images.ts",
     "scrape:run": "bash scripts/run_phonedb_scrape.sh"
   },
   "dependencies": {
     "@prisma/client": "^6.2.1",
+    "lucide-react": "^1.96.0",
     "next": "^15.1.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

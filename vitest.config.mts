@@ -10,9 +10,14 @@ export default defineConfig({
       'server-only': fileURLToPath(new URL('./tests/stubs/server-only.ts', import.meta.url)),
     },
   },
-  esbuild: {
-    jsx: 'automatic',
-    jsxDev: false,
+  // Vite 8 memakai Oxc (bukan esbuild) untuk transform JS/JSX.
+  // Tanpa ini, `jsx: "preserve"` dari tsconfig Next membuat JSX di file .tsx
+  // tidak ditransform saat test mengimpornya.
+  oxc: {
+    jsx: {
+      runtime: 'automatic',
+      development: false,
+    },
   },
   test: {
     environment: 'node',

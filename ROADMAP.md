@@ -587,6 +587,43 @@ Ditambah 13 regression test. Suite penuh: **210 test hijau**.
 criteria `priceIdr` terisi belum terpenuhi dan **tidak boleh** dipaksa dengan
 konversi langsung; butuh tabel `FxRate` + sumber harga lokal (F4b).
 
+#### 5.2.2 — Catatan Eksekusi: Tabel `FxRate` (Task 1, 25 Des 2026)
+
+**Status: ✅ SELESAI** — kurs ter-audit tersedia; harga final tetap manual.
+
+Tabel `FxRate` (`code` PK, `rate_to_idr`, `source`, `fetched_at`) sekarang ada
+dan terisi **21 mata uang**. Fetcher `scripts/fetch_fx.ts` memakai
+`open.er-api.com` karena satu panggilan mengembalikan semua mata uang yang
+dibutuhkan — `frankfurter` tidak punya TWD/PEN/SAR/RUB/CLP/VND, padahal TWD
+dan PEN ada di data kita.
+
+**Arah konversi adalah bagian paling berbahaya di sini.** API berbasis IDR
+mengembalikan `rates.USD = 0.0000542`, artinya **1 IDR = 0.0000542 USD** —
+kebalikan dari yang dibutuhkan. Membacanya apa adanya menghasilkan harga
+Rp 0,00005, kesalahan yang persis sekelas dengan bug "harga tanpa mata uang"
+yang jadi alasan seluruh modul harga ini ada. Karena itu
+`parseErApiResponse()` **menolak** jawaban yang `base_code`-nya bukan `IDR`
+dan membalik angkanya secara eksplisit; script tidak pernah membalik sendiri.
+
+| Berkas | Isi |
+|---|---|
+| `src/lib/fx.ts` | murni: `FX_STALE_DAYS` (7 hari), `fxAgeDays`, `convertRefWithFx`, `fxAvailability`, `parseErApiResponse` |
+| `src/lib/fx-db.ts` | `loadFxRates`, `saveFxRates` — menerima `client` Prisma, tanpa `server-only` agar bisa dipakai `tsx` |
+| `scripts/fetch_fx.ts` | `npm run fx:fetch` / `fx:check` (`--dry-run`), `--from-file` untuk tanpa jaringan |
+| `tests/fx.test.ts` | 22 test: arah konversi, basis salah, kurs basi, mata uang hilang |
+
+**Kurs basi tidak dipakai.** `FX_STALE_DAYS = 7` membuat konversi memakai kurs
+lebih tua dari seminggu menjadi `null`. Lebih baik tidak menampilkan angka
+Rupiah sama sekali daripada menampilkan angka dari kurs yang sudah bergerak.
+
+**Hint konversi di admin, bukan auto-isi.** Kolom harga di `/admin` menampilkan
+`≈ Rp 42.833.333` sebagai tombol untuk mengisi input — diklik, bukan disimpan
+otomatis. Tiga keadaan dibedakan supaya admin tahu harus berbuat apa:
+`ok` (klik untuk isi), `stale` (kurs tua, tunggu fetcher), `missing` (mata
+uang belum pernah diambil, isi manual). Angka konversi **tidak pernah** masuk
+DB tanpa persetujuan manusia: RRP negara pertama terbit ≠ harga ritel
+Indonesia, dan `priceSource` harus tetap mencatat `manual`.
+
 ### 5.3 Hub Merek
 
 Buat rute baru `src/app/(site)/merek/[slug]/page.tsx`:
@@ -719,7 +756,7 @@ tapi tambahkan `noindex` karena isinya dinamis per query.
 
 Halaman statis yang menjawab query kebutuhan, bukan query nama produk.
 
-**Status: ✅ SELESAI** — 8 facet dibangun, semuanya prerendered saat build.
+**Status: ✅ SELESAI** — 12 facet dibangun (8 Fase 2 + 4 ember harga dari Task 6), semuanya prerendered saat build.
 
 | Rute | Judul | Perangkat |
 |---|---|---|
@@ -734,22 +771,43 @@ Halaman statis yang menjawab query kebutuhan, bukan query nama produk.
 
 Angka di atas adalah hasil query nyata terhadap 26 device `published`, bukan estimasi.
 
-#### Keputusan: facet harga tidak dibangun
+#### Keputusan awal: facet harga tidak dibangun (sudah dibalik)
 
-Rencana awal memuat `/hp/harga-di-bawah-3-juta`. Facet itu **sengaja tidak
+Rencana awal memuat `/hp/harga-di-bawah-3-juta`. Facet itu **sempat tidak
 dibangun** karena `Device.priceIdr` masih **0 baris terisi** (Fase 1 belum
 mengisi harga). Halaman "HP di bawah 3 juta" tanpa data harga hanya bisa diisi
 tebakan — melanggar aturan yang sama yang membuat §6.1 membatalkan verdict
-berbasis harga. Penggantinya `/hp/layar-besar`, yang datanya lengkap (21 device).
-Facet harga masuk daftar begitu `priceIdr` terisi.
+berbasis harga. Penggantinya waktu itu `/hp/layar-besar`, yang datanya lengkap.
+
+**Dibalik di Task 6.** `priceIdr` sekarang terisi (6 dari 13 device published
+punya harga Rupiah), jadi facet harga masuk registry — tapi **bukan** dengan
+ambang 3 juta yang ditulis tangan. Ambangnya di-*generate* dari `PRICE_BUCKETS`
+di `src/lib/price.ts`, sumber yang sama yang dipakai filter `/katalog?price=`:
+
+| Rute | Ember | Perangkat |
+|---|---|---|
+| `/hp/harga-di-bawah-2-juta` | `lt2` (`< 2 jt`) | 1 |
+| `/hp/harga-2-4-juta` | `2to4` (`2–4 jt`) | 2 |
+| `/hp/harga-4-7-juta` | `4to7` (`4–7 jt`) | 0 |
+| `/hp/harga-di-atas-7-juta` | `gt7` (`> 7 jt`) | 3 |
+
+Predikatnya memanggil `priceBucketOf(d.priceIdr) === bucket.key` — tidak ada
+ambang yang ditulis ulang di `facets.ts`. Konsekuensinya `priceBucketOf(null)`
+= `null`, jadi perangkat tanpa harga tidak pernah lolos ke halaman harga mana
+pun; itu diuji eksplisit (`facet harga tidak pernah meloloskan perangkat tanpa
+harga`).
+
+Ember `4to7` kosong untuk dataset sekarang (Rp 4–7 juta belum ada isinya) dan
+tetap dikembalikan 200 dengan penjelasan jujur — aturan "facet kosong tidak
+404" berlaku sama untuk facet harga.
 
 #### Yang benar-benar dibangun (6.2)
 
 | File | Isi |
 |---|---|
-| `src/lib/facets.ts` | Registry 8 facet: title, heading, description, intro 2 paragraf, 3 kriteria, 3 FAQ, predikat `match`, `sort`, `related` |
+| `src/lib/facets.ts` | Registry 12 facet (8 Fase 2 + 4 ember harga): title, heading, description, intro 2 paragraf, 3 kriteria, 3 FAQ, predikat `match`, `sort`, `related` |
 | `src/lib/facet-data.ts` | Akses Prisma: `getFacetDevices`, `getFacetPageData`, `getFacetCounts`, `getFacetsForBrand`, `getLastUpdated` |
-| `src/app/(site)/hp/page.tsx` | Indeks `/hp` — hub yang menautkan kedelapan facet dengan jumlah nyata |
+| `src/app/(site)/hp/page.tsx` | Indeks `/hp` — hub yang menautkan seluruh facet dengan jumlah nyata |
 | `src/app/(site)/hp/[facet]/page.tsx` | Facet landing: intro, kriteria, grid, FAQ, facet terkait |
 | `src/app/(site)/hp/page.module.css` | Style bersama indeks + facet |
 
@@ -1027,14 +1085,213 @@ Fase 4   Affiliate + API + skala 1000+            berkelanjutan
 
 ---
 
+### 12A — Penggabungan Varian (25 Desember 2026)
+
+**Status: ✅ SELESAI.** Menjawab §13 poin 3 (keputusan yang dulu masih terbuka).
+
+**Masalah:** satu nama kanonik seperti "Redmi A7 Pro 4G" menaungi 7 baris
+`Device` (SKU wilayah × storage) yang semuanya `published` dan tidak saling
+terhubung. Katalog menampilkan 7 kartu berjudul sama → terbaca seperti "data
+belum di-merge". Kolom `variantOfId` sudah ada di schema tetapi 0 baris terisi.
+
+**Keputusan:** merge jadi **satu halaman induk** dengan pemilih varian. Induk
+`published` + slug kanonik (`/perangkat/xiaomi-redmi-a7-pro-4g`), 6 varian lain
+`draft` + `variantOfId` menunjuk induk. Halaman varian tidak punya URL publik;
+spesifikasinya dipilih lewat tab di halaman induk.
+
+**Aturan yang diterapkan** (`src/lib/variant-group.ts`, murni + 18 test):
+
+| Aspek | Aturan |
+|---|---|
+| Kunci grup | `brandId + canonicalName + year` (`variantGroupKey`) |
+| Status varian | `archived` tidak pernah digabung |
+| Pemilih induk | skor kelengkapan tertinggi → `phonedbId` terkecil → slug |
+| Induk yang sudah ada | dihormati selama skornya setara (mencegah URL berpindah) |
+| Slug induk | dinormalkan ke slug kanonik; slug lama masuk `slugHistory` |
+| Urutan varian | storage kecil → besar |
+
+**File baru:**
+- `src/lib/variant-group.ts` — logika keputusan (murni, tanpa DB)
+- `src/lib/variant-apply.ts` — `syncVariantGroup(client, deviceId)` idempoten;
+  satu sumber untuk importer web, importer CLI, dan script backfill
+- `scripts/group_variants.ts` — backfill seluruh dataset (`--dry-run` default
+  aman; laporan CSV di `scripts/qa/`)
+- `src/app/(site)/perangkat/[slug]/VariantTabs.tsx` + `.module.css` — pemilih
+  varian (tab). Panel non-aktif hanya `hidden`, id section diberi prefix
+  `v-<slug>-` supaya anchor sidebar tidak bentrok antar panel.
+- `src/lib/katalog-filter.ts` — predikat filter katalog yang cocok ke varian
+
+**File diubah:** `prisma/schema.prisma` (`slugHistory`), `phonedb-import.ts`
+(`importAndGroupDevice`), `scripts/phonedb_import.ts`, `scrape-jobs.ts`,
+`admin/actions.ts`, `katalog/page.tsx`, `perangkat/[slug]/page.tsx`.
+
+**Efek yang perlu diketahui:**
+- Device `draft` → **redirect 308** ke halaman induk (bukan 404) supaya URL yang
+  dulu terbit tidak hilang dari indeks.
+- Slug lama induk → redirect via `slugHistory`.
+- `/katalog` kini 4 kartu (bukan 10). Kartu induk menampilkan badge
+  `7 varian · 64 GB – 128 GB`.
+- Filter katalog (`?storage=128`) mencocokkan varian juga, karena baris induk
+  hanya menyimpan storage 64 GB.
+- `/sitemap-devices.xml` ikut menyusut: 4 URL.
+
+**Verifikasi:** `tsc --noEmit` bersih · `vitest run` 262 test / 16 file ·
+`next build` sukses · live cek: `/katalog?storage=128` → 1 perangkat, halaman
+induk punya 7 tab, varian → 308 ke induk, slug lama → 308.
+
+---
+
+### 12B — Alur Harga (Fase 1 lanjutan: langkah 1–4)
+
+**Status: ✅ SELESAI.** Melanjutkan §5.1–5.2 yang baru menyimpan
+`priceAmount`/`priceCurrency` (0 baris `priceIdr`).
+
+**Masalah:** `priceIdr` kosong di semua baris, admin hanya bisa mengisi satu
+angka tanpa rentang, tidak ada filter/tampilan harga di katalog, dan `offers`
+JSON-LD belum ada (halaman detail menyatakan "belum punya field harga").
+
+**Yang dibangun:**
+
+| # | Bagian | Isi |
+|---|---|---|
+| 1 | Schema + admin | kolom `priceMaxIdr`; sel harga jadi input rentang + tombol klik-untuk-edit; filter `Belum ada harga` / `Harga perlu diperbarui`; tampil `Acuan 149 EUR` + kesegaran; `bulkUpdatePricesAction` menyetel `priceSource='manual'` + `priceUpdatedAt=now()` |
+| 2 | `src/lib/price.ts` | modul murni: `formatIdr`, `formatIdrRange`, `priceFreshness`, `convertRef`, `formatRefPrice`, `PRICE_BUCKETS`/`priceBucketOf`/`priceBucketWhere`, `offerPrice` |
+| 3 | UI | badge harga di kartu `/katalog` (hanya bila `priceIdr` ada); sort `termurah`/`termahal` (`nulls: 'last'`); filter ember `<2jt` `2–4jt` `4–7jt` `>7jt`; baris harga di `/banding` + `priceVerdict()`; blok harga di hero `/perangkat/[slug]` |
+| 4 | Guardrail JSON-LD | `Product/Offer` hanya bila `priceIdr > 0` **dan** `priceUpdatedAt` < 30 hari; `priceValidUntil` = verifikasi + 30 hari; tanpa itu `offers` tidak dikirim dan halaman menulis "Harga belum tersedia" |
+
+**Aturan yang tidak boleh dilanggar:**
+
+- **`convertRef()` mengembalikan `null` tanpa kurs.** Belum ada tabel `FxRate`;
+  menyalin "1949 GBP" ke kolom Rupiah salah ~300x dan tidak terlihat salah di UI.
+  Harga acuan tetap ditampilkan apa adanya (`13.999 INR`).
+- **Sort harga wajib `nulls: 'last'`.** SQL menaruh NULL paling awal pada `asc`;
+  tanpa itu seluruh halaman pertama "termurah" berisi perangkat tanpa harga.
+- **`offers` tidak pernah berisi 0 atau harga basi.** `offerPrice()` adalah satu-
+  satunya gerbang; halaman detail dan `/banding/[pair]` memakai fungsi yang sama.
+- **Perangkat tanpa harga tidak pernah tampil "Rp 0".** Di kartu: barisnya tidak
+  muncul. Di perbandingan: "Harga belum tersedia", dan `comparedCount` dihitung
+  dari nilai mentah supaya harga kosong tidak dianggap sudah dibandingkan.
+- **Filter ember harga tidak lewat `withVariantMatch`.** Harga yang tampil di
+  kartu adalah milik baris published; menyaring lewat harga varian `draft` akan
+  menampilkan kartu di luar ember yang dipilih.
+- Klik nominal tersimpan = mulai mengedit (harga yang sudah terisi tidak punya
+  input sama sekali tanpanya).
+
+**File baru:** `src/lib/price.ts` (256 baris) · `tests/price.test.ts` (32 test) ·
+`tests/compare-price.test.ts` (12 test).
+
+**File diubah:** `prisma/schema.prisma` (`priceMaxIdr` + `prisma db push`),
+`admin/page.tsx`, `admin/DeviceList.tsx`, `admin/actions.ts`,
+`admin/admin.module.css`, `katalog/page.tsx` + `.module.css`,
+`perangkat/[slug]/page.tsx` + `.module.css`, `banding/compare.ts`,
+`banding/BandingClient.tsx` + `page.module.css`, `banding/[pair]/page.tsx`,
+`lib/compare-pair.ts` (`priceIdr` field + `comparedCount` dari raw),
+`lib/compare-data.ts` (select harga + normalisasi `Decimal → number`).
+
+**Catatan status data:** 7 device published, `priceIdr` **0 baris terisi**
+(sesuai §5.2.1 — RRP negara pertama terbit, mata uang campur: CNY 4, EUR 3,
+INR 2, IDR 1, tanpa harga 1). Semua permukaan harga karena itu berada di jalur
+"belum tersedia" sampai harga Rupiah diisi lewat admin.
+
+**Verifikasi:** `tsc --noEmit` bersih · `vitest run` **310 test / 19 file** ·
+`next build` sukses · live cek: `/katalog?sort=termurah` (nulls di belakang) ·
+`/katalog?price=lt2` → 1 perangkat · dengan harga seed sementara: detail
+mengeluarkan `"offers":{...,"price":6999000,"priceValidUntil":"2027-01-23"}`
+dan hero menampilkan rentang; setelah harga dikosongkan `offers` hilang dan
+halaman menulis "Harga belum tersedia". Harga seed sudah di-rollback ke keadaan
+semula.
+
+---
+
+### 12C — Kanonisasi Nama & Harga Rupiah (Fase 1 lanjutan: langkah 5–6)
+
+**Status: ✅ SELESAI (kanonisasi) · ⚠ SEBAGIAN (harga: 6/13).**
+
+**Masalah yang ditemukan:** target "17 device published, isi harga 17/17"
+ternyata tidak bisa dicapai, dan penyebabnya bukan data harga.
+
+1. **"17 published" bukan 17 produk.** 8 baris adalah SKU region-spesifik yang
+   seharusnya sudah jadi varian `draft`, tapi lolos jadi halaman publik:
+   `Mi 15 Ultra … IN 512GB` (RRP India), `Poco C81 Pro … EU 256GB` (€149),
+   `Redmi A7 4G … LATAM` (tanpa harga), 3 SKU Galaxy Z Fold7 (CN/HK/TW,
+   Global, US), `Mi 15 5G Diamond CN`, `Mi Mix Flip 2 5G Diamond CN`.
+   Untuk semua ini **tidak ada harga Rupiah resmi** — produknya tidak dijual
+   di Indonesia. Mengonversi RRP asing = tepat yang dilarang §12B.
+2. **`group_variants.ts` melaporkan "Grup varian: 9, baris akan diubah: 0"**
+   padahal 8 baris seharusnya digabung. Akar masalah ada di `parseCanonical()`.
+
+**Cacat `parseCanonical()` yang diperbaiki:**
+
+| Cacat | Contoh nyata | Canonical lama (salah) | Sekarang |
+|---|---|---|---|
+| Kata edisi tak dikenal | `Mi 15 5G Diamond Limited Edition …` | `Mi 15 5G Diamond` | `Mi 15 5G` |
+| Kata edisi tak dikenal | `Mi Mix Flip 2 5G Customized Edition …` | `…5G Customized` | `Mi Mix Flip 2 5G` |
+| Frasa `Dual Satellite` | `Mi 15 Ultra 5G Dual Satellite Edition …` | `…5G Dual Satellite` | `Mi 15 Ultra 5G` |
+| Kode pabrik di **depan** | `SM-F966B/DS Galaxy Z Fold7 5G …` | utuh | `Galaxy Z Fold7 5G` |
+| Penanda carrier | `Galaxy Z Fold7 5G UW` | `…5G UW` | `Galaxy Z Fold7 5G` |
+
+Aturan pemangkasan lama hanya memindai **ekor** nama, jadi kode SKU Samsung
+yang menempel di awal tidak pernah tersentuh — itulah sebabnya tiga SKU
+Galaxy Z Fold7 menghasilkan tiga canonical berbeda, tiga grup varian, dan
+tiga URL publik untuk satu produk.
+
+**Yang dibangun:**
+
+| # | Bagian | Isi |
+|---|---|---|
+| 1 | `src/lib/canonical-name.ts` | `EDITION_INTENSIFIERS` + `diamond`/`customized`/`customised`/`satellite`/`dual`; `TRAILING_VARIANT_MARKERS` = `uw`; `stripLeadingFactoryCode()` |
+| 2 | `tests/canonical.test.ts` | +4 test regresi (32 → 36), termasuk pengaman over-strip: `Touch Diamond`, `Phone (2)`, `iPhone 16 Pro Max`, `Galaxy S24 Ultra` tetap utuh |
+| 3 | `scripts/backfill-canonical.ts` | 12 canonical dikoreksi; backup `scripts/qa/backup_canonical_2026-12-25.csv` |
+| 4 | `scripts/group_variants.ts` | 8 grup / 8 baris diubah → published **17 → 13** |
+| 5 | `scripts/qa/fill_prices_task2.ts` | isi `priceIdr` hanya untuk harga resmi ID yang terverifikasi |
+
+**Aturan yang tidak boleh dilanggar (turunan §12B):**
+
+- **Harga hanya dari sumber resmi Indonesia.** Konversi kurs tidak pernah
+  menjadi `priceIdr` final; `convertRef()` tetap hanya untuk *acuan awal*.
+- **Device tanpa harga resmi ID dibiarkan kosong.** Halaman menulis "Harga
+  belum tersedia" dan `offers` tidak dikirim. Angka karangan lebih buruk
+  daripada tidak ada angka.
+- **`priceSource='manual'`** menandai baris terverifikasi manusia, sehingga
+  importer berikutnya tahu baris mana yang tidak boleh ditimpa scraping.
+- **Kode pabrik di awal nama harus dibuang sebelum grouping.** Tanpa itu
+  satu produk menghasilkan beberapa URL publik (kanibalisasi SEO).
+
+**Harga yang terisi (6/13, terverifikasi 25 Des 2026):**
+
+| Device | Rentang | Sumber |
+|---|---|---|
+| Poco C81 Pro 4G | Rp 1.849.000 – 2.449.000 | mi.co.id via Kompas Tekno 4 Des 2026 |
+| Redmi A7 Pro 4G | Rp 2.299.000 – 2.599.000 | mi.co.id via Kompas Tekno 4 Des 2026 |
+| Redmi 17 5G | Rp 3.999.000 – 4.499.000 | mi.co.id via Kompas Tekno 4 Des 2026 |
+| Mi 15 5G | Rp 11.999.000 – 12.999.000 | peluncuran ID Mar 2025 |
+| Mi 15 Ultra 5G | Rp 16.999.000 – 19.999.000 | peluncuran ID Mar 2025 |
+| Galaxy Z Fold7 5G | Rp 28.499.000 – 34.999.000 | Samsung Newsroom ID |
+
+**7 device sengaja tanpa harga** (tidak dijual resmi di ID): Civi 5 Pro 5G,
+Mi 15 Pro 5G, Mi 15S Pro 5G (CN-only), Poco C81 4G, Poco C81x 4G,
+Redmi A7 4G, Mi Mix Flip 2 5G.
+
+**Verifikasi:** `vitest run` **369 test / 24 file** hijau · `tsc --noEmit`
+bersih · `next build` sukses · `scripts/qa/verify_task2_prices.ts` (6/6 offers,
+0 nilai 0/negatif, sort benar) · curl: detail berharga mengeluarkan
+`"@type":"Offer"…"price":2299000,"priceValidUntil":"2027-01-24"`; detail tanpa
+harga → 0 `Offer` + teks "Harga belum tersedia"; `/katalog?sort=termurah`
+Rp 1.849.000 → Rp 28.499.000; `sort=termahal` kebalikannya.
+
+---
+
 ## 13. Keputusan yang Masih Terbuka
 
 1. **Nasib 61 device vintage** — arsipkan total, atau pertahankan sebagai "ensiklopedia ponsel lama"
    dengan section terpisah (`/arsip/`)? Arsip terpisah bisa jadi konten unik, tapi butuh
    effort dan tidak mendukung wedge "panduan beli".
 2. **Sumber harga** — manual dulu (rekomendasi), atau langsung coba API affiliate?
-3. **Nasib 47 device varian** — merge jadi satu halaman dengan pemilih varian,
-   atau arsipkan sisanya dan pertahankan satu per model?
+3. ~~**Nasib 47 device varian** — merge jadi satu halaman dengan pemilih varian,
+   atau arsipkan sisanya dan pertahankan satu per model?~~
+   **✅ Diputuskan 25 Desember 2026:** merge jadi satu halaman induk dengan
+   pemilih varian (keputusan diambil saat penggabungan SKU Xiaomi). Lihat
+   §12A di bawah.
 4. **Domain & branding** — apakah akan tetap `SmartSpec`? Wedge Indonesia mungkin lebih kuat
    dengan nama yang jelas berbahasa Indonesia.
 
