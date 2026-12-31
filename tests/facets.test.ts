@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   FACETS,
   FACET_SLUGS,
+  PRICE_FACET_SLUGS,
   getFacet,
   rearCameraMp,
   relatedFacets,
@@ -9,11 +10,12 @@ import {
   type FacetContext,
   type FacetDevice,
 } from '@/lib/facets';
+import { PRICE_BUCKETS } from '@/lib/price';
 
 /**
  * Test ini menjaga klaim halaman facet terhadap datanya.
  *
- * Yang diuji bukan "apakah halamannya render" — itu pekerjaan build. Yang
+ * Yang diuji bukan \"apakah halamannya render\" — itu pekerjaan build. Yang
  * diuji adalah hal-hal yang kalau salah menghasilkan halaman yang tampak benar
  * tapi menyesatkan: ambang yang tidak cocok dengan teks, tautan ke facet
  * kosong, dan jawaban FAQ yang mengarang angka.
@@ -47,7 +49,7 @@ describe('rearCameraMp', () => {
   });
 
   it('mengembalikan null, bukan 0, saat tidak ada angka', () => {
-    // 0 akan lolos ambang ">= 0" dan diam-diam memasukkan perangkat tanpa data.
+    // 0 akan lolos ambang \">= 0\" dan diam-diam memasukkan perangkat tanpa data.
     expect(rearCameraMp(null)).toBeNull();
     expect(rearCameraMp('')).toBeNull();
     expect(rearCameraMp('kamera depan')).toBeNull();
@@ -55,13 +57,21 @@ describe('rearCameraMp', () => {
 });
 
 describe('registry FACETS', () => {
-  it('punya 8 facet sesuai ROADMAP §6.2', () => {
-    expect(FACETS).toHaveLength(8);
-    expect(FACET_SLUGS).toHaveLength(8);
+  it('punya 12 facet: 8 Fase 2 + 4 ember harga (Task 6)', () => {
+    expect(FACETS).toHaveLength(12);
+    expect(FACET_SLUGS).toHaveLength(12);
   });
 
-  it('tidak memuat facet harga selama priceIdr masih kosong', () => {
-    // Halaman "HP di bawah 3 juta" tanpa data harga hanya bisa diisi tebakan.
+  it('memuat empat facet harga, satu per ember PRICE_BUCKETS', () => {
+    // Ember harga di facet harus ember yang SAMA dengan filter katalog.
+    for (const bucket of PRICE_BUCKETS) {
+      const slug = PRICE_FACET_SLUGS[bucket.key];
+      expect(FACET_SLUGS, bucket.key).toContain(slug);
+    }
+  });
+
+  it('tidak ada facet harga di luar ember PRICE_BUCKETS', () => {
+    // Ambang 3 juta yang ditulis tangan dulu dibatalkan; jangan sampai muncul lagi.
     expect(FACET_SLUGS).not.toContain('harga-di-bawah-3-juta');
   });
 
@@ -111,7 +121,7 @@ describe('getFacet', () => {
 
   it('mengembalikan null untuk slug tak dikenal (pemanggil notFound)', () => {
     expect(getFacet('tidak-ada')).toBeNull();
-    expect(getFacet('harga-di-bawah-3-juta')).toBeNull();
+    expect(getFacet('harga-di-bawah-3-juta')).toBeNull(); // ambang 3 juta tidak pernah dibangun
   });
 });
 
@@ -122,7 +132,7 @@ describe('predikat facet — ambang sesuai teks halaman', () => {
     expect(facet.match(device({ slug: 'b', has5g: false }))).toBe(false);
   });
 
-  it('ram-8gb memakai ambang "minimal 8", bukan "tepat 8"', () => {
+  it('ram-8gb memakai ambang \"minimal 8\", bukan \"tepat 8\"', () => {
     const facet = getFacet('ram-8gb')!;
     expect(facet.match(device({ slug: 'a', ram: 7 }))).toBe(false);
     expect(facet.match(device({ slug: 'b', ram: 8 }))).toBe(true);
@@ -161,6 +171,48 @@ describe('predikat facet — ambang sesuai teks halaman', () => {
     expect(facet.match(device({ slug: 'a', displaySize: 6.6 }))).toBe(false);
     expect(facet.match(device({ slug: 'b', displaySize: 6.7 }))).toBe(true);
   });
+
+  it('facet harga memakai ambang yang SAMA dengan PRICE_BUCKETS', () => {
+    // Batas atas eksklusif: harga tepat di batas masuk ember berikutnya, bukan
+    // dua sekaligus — dan tidak ada harga yang jatuh di celah antar ember.
+    const lt2 = getFacet(PRICE_FACET_SLUGS.lt2)!;
+    expect(lt2.match(device({ slug: 'a', priceIdr: 1_999_999 }))).toBe(true);
+    expect(lt2.match(device({ slug: 'b', priceIdr: 2_000_000 }))).toBe(false);
+
+    const mid = getFacet(PRICE_FACET_SLUGS['2to4'])!;
+    expect(mid.match(device({ slug: 'c', priceIdr: 2_000_000 }))).toBe(true);
+    expect(mid.match(device({ slug: 'd', priceIdr: 3_999_999 }))).toBe(true);
+    expect(mid.match(device({ slug: 'e', priceIdr: 4_000_000 }))).toBe(false);
+
+    const high = getFacet(PRICE_FACET_SLUGS['4to7'])!;
+    expect(high.match(device({ slug: 'f', priceIdr: 4_000_000 }))).toBe(true);
+    expect(high.match(device({ slug: 'g', priceIdr: 7_000_000 }))).toBe(false);
+
+    const top = getFacet(PRICE_FACET_SLUGS.gt7)!;
+    expect(top.match(device({ slug: 'h', priceIdr: 7_000_000 }))).toBe(true);
+    expect(top.match(device({ slug: 'i', priceIdr: 28_499_000 }))).toBe(true);
+  });
+
+  it('facet harga tidak pernah meloloskan perangkat tanpa harga', () => {
+    // `priceBucketOf(null)` = null, jadi tidak ada ember yang cocok. Perangkat
+    // tanpa harga di halaman "di bawah 2 juta" adalah klaim tanpa data.
+    for (const bucket of PRICE_BUCKETS) {
+      const facet = getFacet(PRICE_FACET_SLUGS[bucket.key])!;
+      expect(facet.match(device({ slug: 'a', priceIdr: null })), bucket.key).toBe(false);
+      expect(facet.match(device({ slug: 'b', priceIdr: 0 })), bucket.key).toBe(false);
+      expect(facet.match(device({ slug: 'c', priceIdr: -1 })), bucket.key).toBe(false);
+    }
+  });
+
+  it('setiap perangkat berharga masuk TEPAT satu ember (partisi, bukan tumpang tindih)', () => {
+    const prices = [1_000_000, 1_999_999, 2_000_000, 3_500_000, 4_000_000, 6_999_999, 7_000_000, 28_499_000];
+    for (const price of prices) {
+      const hits = PRICE_BUCKETS.filter((b) =>
+        getFacet(PRICE_FACET_SLUGS[b.key])!.match(device({ slug: 'x', priceIdr: price })),
+      );
+      expect(hits, `harga ${price}`).toHaveLength(1);
+    }
+  });
 });
 
 describe('selectFacetDevices', () => {
@@ -196,7 +248,7 @@ describe('selectFacetDevices', () => {
 describe('relatedFacets', () => {
   it('membuang facet terkait yang kosong untuk dataset ini', () => {
     const facet = getFacet('5g')!;
-    // Dataset hanya berisi perangkat 5G tanpa NFC, layar 6.8" → facet 'nfc'
+    // Dataset hanya berisi perangkat 5G tanpa NFC, layar 6.8\" → facet 'nfc'
     // harus hilang, 'layar-besar' dan 'gaming' harus tetap ada.
     const devices = [device({ slug: 'a', has5g: true, nfc: false, displaySize: 6.8 })];
     const related = relatedFacets(facet, devices).map((f) => f.slug);
@@ -245,5 +297,24 @@ describe('jawaban FAQ berbasis data', () => {
         expect(answer.length, `${facet.slug}: ${item.question}`).toBeGreaterThan(20);
       }
     }
+  });
+
+  it('facet harga: FAQ menyebut jumlah nyata, bukan angka karangan', () => {
+    const facet = getFacet(PRICE_FACET_SLUGS['2to4'])!;
+    const devices = [
+      device({ slug: 'a', priceIdr: 2_500_000 }),
+      device({ slug: 'b', priceIdr: 3_900_000 }),
+    ];
+    const answer = facet.faq[0].answer(ctx(devices));
+    expect(answer).toContain('2');
+    expect(answer).toContain('26');
+  });
+
+  it('facet harga: FAQ 5G menghitung irisan dari devices di ember itu', () => {
+    const facet = getFacet(PRICE_FACET_SLUGS['2to4'])!;
+    const g5 = facet.faq.find((f) => /5G/.test(f.question))!;
+    const answer = g5.answer(ctx([device({ slug: 'a', has5g: true }), device({ slug: 'b', has5g: false })]));
+    expect(answer).toContain('1');
+    expect(answer).toContain('2');
   });
 });

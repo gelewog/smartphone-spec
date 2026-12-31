@@ -25,6 +25,7 @@ const MIN_TOKEN_LENGTH = 2;
 
 /** Ambang similarity. 0.3 cukup longgar untuk typo, cukup ketat untuk tidak mengarang. */
 export const SIMILARITY_THRESHOLD = 0.3;
+export const WORD_SIMILARITY_THRESHOLD = 0.4;
 
 /**
  * Pecah query menjadi token yang layak dicari.
@@ -125,7 +126,10 @@ export function fuzzySearchQuery(query: string, limit: number): Prisma.Sql {
       GREATEST(
         similarity(d.model, ${normalized}),
         similarity(COALESCE(d.canonical_name, ''), ${normalized}),
-        similarity(b.name, ${normalized})
+        similarity(b.name, ${normalized}),
+        word_similarity(${normalized}, d.model),
+        word_similarity(${normalized}, COALESCE(d.canonical_name, '')),
+        word_similarity(${normalized}, b.name)
       ) AS score
     FROM "Device" d
     JOIN "Brand" b ON b.id = d."brandId"
@@ -138,6 +142,9 @@ export function fuzzySearchQuery(query: string, limit: number): Prisma.Sql {
         OR similarity(d.model, ${normalized}) > ${SIMILARITY_THRESHOLD}
         OR similarity(COALESCE(d.canonical_name, ''), ${normalized}) > ${SIMILARITY_THRESHOLD}
         OR similarity(b.name, ${normalized}) > ${SIMILARITY_THRESHOLD}
+        OR word_similarity(${normalized}, d.model) > ${WORD_SIMILARITY_THRESHOLD}
+        OR word_similarity(${normalized}, COALESCE(d.canonical_name, '')) > ${WORD_SIMILARITY_THRESHOLD}
+        OR word_similarity(${normalized}, b.name) > ${WORD_SIMILARITY_THRESHOLD}
       )
     ORDER BY score DESC, d.year DESC, d.model ASC
     LIMIT ${limit}
@@ -188,11 +195,17 @@ export function fuzzySlugQuery(query: string, limit: number): Prisma.Sql {
         OR similarity(d.model, ${normalized}) > ${SIMILARITY_THRESHOLD}
         OR similarity(COALESCE(d.canonical_name, ''), ${normalized}) > ${SIMILARITY_THRESHOLD}
         OR similarity(b.name, ${normalized}) > ${SIMILARITY_THRESHOLD}
+        OR word_similarity(${normalized}, d.model) > ${WORD_SIMILARITY_THRESHOLD}
+        OR word_similarity(${normalized}, COALESCE(d.canonical_name, '')) > ${WORD_SIMILARITY_THRESHOLD}
+        OR word_similarity(${normalized}, b.name) > ${WORD_SIMILARITY_THRESHOLD}
       )
     ORDER BY GREATEST(
       similarity(d.model, ${normalized}),
       similarity(COALESCE(d.canonical_name, ''), ${normalized}),
-      similarity(b.name, ${normalized})
+      similarity(b.name, ${normalized}),
+      word_similarity(${normalized}, d.model),
+      word_similarity(${normalized}, COALESCE(d.canonical_name, '')),
+      word_similarity(${normalized}, b.name)
     ) DESC
     LIMIT ${limit}
   `;

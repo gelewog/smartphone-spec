@@ -1,5 +1,8 @@
 import { statusLabel } from '@/lib/utils';
 import { buildSpecCategories, type DeviceWithBrand } from '@/lib/specs';
+import { deviceFullName } from '@/lib/device-name';
+import { formatIdrRange, priceFreshness } from '@/lib/price';
+import { priceComparisonVerdict } from '@/lib/compare-pair';
 
 export type CompareDevice = DeviceWithBrand;
 export type CompareRow = { label: string; key: string; values: string[] };
@@ -34,6 +37,21 @@ function buildSummary(devices: CompareDevice[]): Omit<CompareCategory, 'span'> {
     rows: [
       row('Tahun rilis', (d) => String(d.year)),
       row('Status', (d) => statusLabel(d.status)),
+      /*
+       * Baris harga di Ringkasan — posisi yang paling dicari saat membandingkan
+       * dua ponsel. Nilainya teks siap tampil (rentang + tanda basi), tetapi
+       * `priceVerdict()` di bawah yang menentukan siapa yang lebih murah.
+       *
+       * Perangkat tanpa harga menulis "Harga belum tersedia" — TIDAK pernah
+       * "Rp 0", karena 0 akan terbaca sebagai gratis dan memenangkan verdict.
+       */
+      row('Harga', (d) => {
+        const text = formatIdrRange(d.priceIdr, d.priceMaxIdr);
+        if (!text) return 'Harga belum tersedia';
+        return priceFreshness(d.priceUpdatedAt).stale
+          ? `${text} (perlu dicek)`
+          : text;
+      }),
     ],
   };
 }
@@ -96,8 +114,47 @@ export function isCellUnique(values: readonly string[], index: number): boolean 
   return values.filter((v) => v === value).length === 1;
 }
 
+/**
+ * Kalimat verdict berbasis harga untuk alat perbandingan.
+ *
+ * Implementasinya ada di `@/lib/compare-pair` (`priceComparisonVerdict`) karena
+ * halaman statis `/banding/[pair]` juga membutuhkannya. Fungsi di sini hanya
+ * menjembatani bentuk data: alat interaktif memegang `CompareDevice[]` (bisa
+ * sampai tiga perangkat), sedangkan fungsi inti bekerja pada pasangan.
+ *
+ * Untuk tiga perangkat kita tetap membandingkan yang termurah dengan yang
+ * termahal, karena itulah kesimpulan yang berguna; perangkat tanpa harga
+ * dikeluarkan lebih dulu supaya tidak dianggap gratis.
+ */
+export function priceVerdict(devices: CompareDevice[]): string | null {
+  const priced = devices.filter(
+    (d) => d.priceIdr != null && Number(d.priceIdr) > 0,
+  );
+  if (priced.length < 2) return null;
+
+  const sorted = [...priced].sort((a, b) => Number(a.priceIdr) - Number(b.priceIdr));
+  const cheapest = sorted[0];
+  const dearest = sorted[sorted.length - 1];
+
+  // Semua harga sama → tidak ada pemenang, dan mengarang satu akan menyesatkan.
+  if (Number(cheapest.priceIdr) === Number(dearest.priceIdr)) {
+    return `${priced.length} perangkat dijual dengan harga yang sama (${formatIdrRange(Number(cheapest.priceIdr))}).`;
+  }
+
+  return priceComparisonVerdict(cheapest, dearest);
+}
+
 export function toCSV(devices: CompareDevice[], categories: CompareCategory[]): string {
-  const header = ['Spesifikasi', ...devices.map((d) => `${d.brand.name} ${d.model}`)];
+  const header = [
+    'Spesifikasi',
+    ...devices.map((d) =>
+      deviceFullName({
+        brandName: d.brand.name,
+        model: d.model,
+        canonicalName: d.canonicalName,
+      }),
+    ),
+  ];
   const lines = [header];
   for (const cat of categories) {
     // Baris header kategori disejajarkan dengan kolom perangkat agar tiap baris

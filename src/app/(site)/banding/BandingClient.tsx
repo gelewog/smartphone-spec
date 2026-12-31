@@ -7,17 +7,28 @@ import styles from './page.module.css';
 import {
   isCellUnique,
   isDifferent,
+  priceVerdict,
   toCSV,
   toJSON,
   type CompareCategory,
 } from './compare';
 import type { DeviceWithBrand } from '@/lib/specs';
+import { deviceModelName } from '@/lib/device-name';
 import { SPEC_CATEGORY_ICONS, DownloadIcon, CloseIcon } from '@/components/icons';
 
 interface AllDevice {
   slug: string;
   brand: string;
   model: string;
+  canonicalName?: string | null;
+}
+
+function modelLabel(d: { brand: string | { name: string }; model: string; canonicalName?: string | null }): string {
+  return deviceModelName({
+    brandName: typeof d.brand === 'string' ? d.brand : d.brand.name,
+    model: d.model,
+    canonicalName: d.canonicalName,
+  });
 }
 
 export default function BandingClient({
@@ -83,6 +94,13 @@ export default function BandingClient({
       ),
     [initialCategories],
   );
+
+  /**
+   * Verdict harga dihitung dari perangkat terpilih. `null` bila tidak ada
+   * kesimpulan jujur (kurang dari dua perangkat punya harga, atau harganya
+   * sama) — dalam hal itu barisnya tidak ditampilkan sama sekali.
+   */
+  const priceLine = useMemo(() => priceVerdict(selectedDevices), [selectedDevices]);
 
   const available = allDevices.filter((d) => !selectedSlugs.includes(d.slug));
 
@@ -183,7 +201,7 @@ export default function BandingClient({
               </option>
               {available.map((d) => (
                 <option key={d.slug} value={d.slug}>
-                  {d.brand} {d.model}
+                  {d.brand} {modelLabel(d)}
                 </option>
               ))}
             </select>
@@ -203,13 +221,13 @@ export default function BandingClient({
                     {i + 1}
                   </span>
                   <span className={styles.selectedName}>
-                    {d.brand.name} {d.model}
+                    {d.brand.name} {modelLabel(d)}
                   </span>
                   <button
                     type="button"
                     className={styles.removeBtn}
                     onClick={() => remove(d.slug)}
-                    aria-label={`Hapus ${d.brand.name} ${d.model} dari perbandingan`}
+                    aria-label={`Hapus ${d.brand.name} ${modelLabel(d)} dari perbandingan`}
                   >
                     <CloseIcon size={13} />
                   </button>
@@ -235,6 +253,10 @@ export default function BandingClient({
 
         {selectedDevices.length > 0 && (
           <>
+            {priceLine && (
+              <p className={styles.priceLine}>{priceLine}</p>
+            )}
+
             <div className={styles.exportBar}>
               <div className={styles.exportMeta}>
                 <strong>{selectedDevices.length}</strong> perangkat ·{' '}
@@ -284,7 +306,7 @@ export default function BandingClient({
                           className={styles.thLink}
                         >
                           <span className={styles.thBrand}>{d.brand.name}</span>
-                          <span className={styles.thModel}>{d.model}</span>
+                          <span className={styles.thModel}>{modelLabel(d)}</span>
                         </Link>
                       </th>
                     ))}

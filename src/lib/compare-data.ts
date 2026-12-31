@@ -1,4 +1,5 @@
 import { prisma } from './prisma';
+import type { Prisma } from '@prisma/client';
 import {
   comparePair,
   parsePairCandidates,
@@ -19,6 +20,7 @@ import {
 const PAIR_DEVICE_SELECT = {
   slug: true,
   model: true,
+  canonicalName: true,
   year: true,
   status: true,
   displaySize: true,
@@ -48,16 +50,40 @@ const PAIR_DEVICE_SELECT = {
   weight: true,
   build: true,
   colors: true,
+  priceIdr: true,
+  priceMaxIdr: true,
+  priceUpdatedAt: true,
+  // Sinyal popularitas untuk kriteria pasangan #3 (ROADMAP §6.1). Tanpa kolom
+  // ini di SELECT, `pairRelevance` selalu menerima `undefined` dan kriteria #3
+  // diam-diam tidak pernah aktif — test unit tetap hijau karena test menyuntik
+  // `views` sendiri, tapi produksi tidak.
+  views: true,
   brand: { select: { name: true, slug: true } },
 } as const;
 
+/**
+ * Prisma mengembalikan `Decimal` untuk kolom harga, sedangkan `PairDevice`
+ * memakai `number` supaya modul perbandingan tetap murni (bisa diuji tanpa
+ * Prisma). Normalisasi dilakukan di sini — satu tempat, setelah query.
+ */
+type RawPairDevice = Prisma.DeviceGetPayload<{ select: typeof PAIR_DEVICE_SELECT }>;
+
+function toPairDevice(row: RawPairDevice): PairDevice {
+  return {
+    ...row,
+    priceIdr: row.priceIdr != null ? row.priceIdr.toNumber() : null,
+    priceMaxIdr: row.priceMaxIdr != null ? row.priceMaxIdr.toNumber() : null,
+  };
+}
+
 /** Semua perangkat published, terurut deterministik (penting untuk sitemap). */
 export async function getPublishedPairDevices(): Promise<PairDevice[]> {
-  return prisma.device.findMany({
+  const rows = await prisma.device.findMany({
     where: { visibility: 'published' },
     orderBy: { slug: 'asc' },
     select: PAIR_DEVICE_SELECT,
   });
+  return rows.map(toPairDevice);
 }
 
 /** Daftar pasangan yang layak jadi halaman statis. */
@@ -86,10 +112,15 @@ export async function getComparisonBySlug(
   // kandidat pemisahan.
   const allSlugs = [...new Set(candidates.flatMap((c) => [c.a, c.b]))];
   const devices = await prisma.device.findMany({
-    where: { slug: { in: allSlugs }, visibility: 'published' },
-    select: PAIR_DEVICE_SELECT,
+    where: { visibility: 'published', OR: [{ slug: { in: allSlugs } }, { slugHistory: { hasSome: allSlugs } }] },
+    select: { ...PAIR_DEVICE_SELECT, slugHistory: true },
   });
-  const bySlug = new Map(devices.map((d) => [d.slug, d]));
+  const bySlug = new Map(devices.map((d) => [d.slug, toPairDevice(d)]));
+  for (const device of devices) {
+    for (const oldSlug of device.slugHistory) {
+      if (allSlugs.includes(oldSlug) && !bySlug.has(oldSlug)) bySlug.set(oldSlug, toPairDevice(device));
+    }
+  }
 
   for (const { a, b } of candidates) {
     // `x-vs-x` bukan perbandingan — tidak ada yang bisa dibandingkan, dan
@@ -97,7 +128,7 @@ export async function getComparisonBySlug(
     if (a === b) continue;
     const deviceA = bySlug.get(a);
     const deviceB = bySlug.get(b);
-    if (!deviceA || !deviceB) continue;
+    if (!deviceA || !deviceB || deviceA.slug === deviceB.slug) continue;
 
     const comparison = comparePair(deviceA, deviceB);
     return {

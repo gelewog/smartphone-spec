@@ -210,6 +210,22 @@
   font-variant-numeric: tabular-nums;
 }
 
+/*
+ * Verdict harga ditampilkan sebagai satu baris di atas tabel: inilah
+ * kesimpulan yang dicari orang saat membandingkan dua ponsel, jadi tidak
+ * boleh terkubur sebagai salah satu sel di dalam tabel.
+ */
+.priceLine {
+  margin: 0 0 var(--sp-4);
+  padding: var(--sp-3);
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--border));
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
 .exportActions {
   display: flex;
   gap: var(--sp-2);

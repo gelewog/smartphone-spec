@@ -557,6 +557,40 @@
   -webkit-box-orient: vertical;
 }
 
+/*
+ * Label pembeda SKU. Satu nama kanonik (mis. "Redmi A7 Pro 4G") menaungi
+ * beberapa baris — beda wilayah rilis, storage, dan kode model pabrik.
+ * Tanpa baris ini kartu-kartunya tampak identik dan terbaca sebagai data
+ * yang belum di-merge.
+ */
+.cardSku {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin: 0 0 var(--sp-2);
+}
+
+.cardSkuLabel {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.cardVariantCount {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: var(--radius-xs);
+  color: var(--text-muted);
+  background: var(--accent-softer);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+
 .miniSpecs {
   list-style: none;
   display: flex;
@@ -609,6 +643,40 @@
   font-size: 11px;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------- badge harga di kartu ---------- */
+
+.cardPrice {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 2px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+
+.cardPriceValue {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.cardPriceFresh {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+/*
+ * Harga yang lewat ambang basi tetap ditampilkan (masih berguna sebagai
+ * gambaran), tapi diberi tanda supaya tidak dibaca sebagai harga hari ini.
+ */
+.cardPriceStale {
+  font-size: 10.5px;
+  color: var(--warning, var(--accent-strong));
+  font-weight: 600;
 }
 
 /* ---------- empty ---------- */

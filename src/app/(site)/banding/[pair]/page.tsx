@@ -6,9 +6,12 @@ import {
   isIndexablePair,
   pairDiffThreshold,
   pairRelevance,
+  priceComparisonVerdict,
   rankPairsForDevice,
 } from '@/lib/compare-pair';
 import { absoluteUrl } from '@/lib/site-url';
+import { deviceFullName, deviceModelName } from '@/lib/device-name';
+import { PRICE_STALE_DAYS, offerPrice } from '@/lib/price';
 import { CompareIcon } from '@/components/icons';
 import styles from './page.module.css';
 
@@ -48,7 +51,9 @@ export async function generateMetadata({
   const { a, b } = comparison;
   const indexable = isIndexablePair(a, b);
 
-  const title = `${a.brand.name} ${a.model} vs ${b.brand.name} ${b.model}`;
+  const aFull = deviceFullName({ brandName: a.brand.name, model: a.model, canonicalName: a.canonicalName });
+  const bFull = deviceFullName({ brandName: b.brand.name, model: b.model, canonicalName: b.canonicalName });
+  const title = `${aFull} vs ${bFull}`;
   // Deskripsi memakai angka nyata, bukan templat kosong — ini yang muncul di
   // SERP dan menentukan apakah orang mengklik.
   const description =
@@ -87,8 +92,22 @@ export default async function PairComparePage({
   if (!isCanonical) redirect(`/banding/${canonical}`);
 
   const { a, b } = comparison;
+  const aShort = deviceModelName({ brandName: a.brand.name, model: a.model, canonicalName: a.canonicalName });
+  const bShort = deviceModelName({ brandName: b.brand.name, model: b.model, canonicalName: b.canonicalName });
+  const aFull = deviceFullName({ brandName: a.brand.name, model: a.model, canonicalName: a.canonicalName });
+  const bFull = deviceFullName({ brandName: b.brand.name, model: b.model, canonicalName: b.canonicalName });
   const indexable = isIndexablePair(a, b);
   const threshold = pairDiffThreshold(a, b);
+  /**
+   * Verdict harga hanya muncul kalau KEDUA perangkat punya harga terverifikasi.
+   *
+   * `priceComparisonVerdict` mengembalikan `null` bila kurang dari dua harga —
+   * dan itu perilaku yang benar: menampilkan "lebih murah" untuk pasangan yang
+   * salah satu harganya kosong berarti membandingkan angka dengan ketiadaan.
+   * Halaman tetap berguna (verdict spesifikasi tetap ada), tapi tidak
+   * mengarang kesimpulan komersial.
+   */
+  const priceVerdict = priceComparisonVerdict(a, b);
 
   const breadcrumbJsonLd = {
     '@context': 'https://schema.org',
@@ -99,7 +118,7 @@ export default async function PairComparePage({
       {
         '@type': 'ListItem',
         position: 3,
-        name: `${a.brand.name} ${a.model} vs ${b.brand.name} ${b.model}`,
+        name: `${aFull} vs ${bFull}`,
         item: absoluteUrl(`/banding/${comparison.slug}`),
       },
     ],
@@ -108,14 +127,43 @@ export default async function PairComparePage({
   // Dua `Product` di satu halaman: Google menerima beberapa entitas Product
   // selama masing-masing punya identitas sendiri. Tanpa ini, halaman
   // perbandingan tidak punya structured data sama sekali.
-  const productJsonLd = [a, b].map((device) => ({
-    '@context': 'https://schema.org',
-    '@type': 'Product',
-    name: `${device.brand.name} ${device.model}`,
-    brand: { '@type': 'Brand', name: device.brand.name },
-    description: `${device.brand.name} ${device.model} (${device.year}) — spesifikasi lengkap dan perbandingan langsung.`,
-    url: absoluteUrl(`/perangkat/${device.slug}`),
-  }));
+  //
+  // `offers` memakai gerbang yang sama dengan halaman detail (`offerPrice`) —
+  // hanya terbit kalau harga ADA dan belum basi. Harga 0 atau harga basi
+  // adalah klaim palsu ke mesin pencari.
+  const productJsonLd = [a, b].map((device) => {
+    const offer = offerPrice(device);
+    const name = deviceFullName({
+      brandName: device.brand.name,
+      model: device.model,
+      canonicalName: device.canonicalName,
+    });
+    return {
+      '@context': 'https://schema.org',
+      '@type': 'Product',
+      name,
+      brand: { '@type': 'Brand', name: device.brand.name },
+      description: `${name} (${device.year}) — spesifikasi lengkap dan perbandingan langsung.`,
+      url: absoluteUrl(`/perangkat/${device.slug}`),
+      ...(offer
+        ? {
+            offers: {
+              '@type': 'Offer',
+              priceCurrency: 'IDR',
+              price: offer.price,
+              priceValidUntil: new Date(
+                new Date(device.priceUpdatedAt as Date).getTime() +
+                  PRICE_STALE_DAYS * 86_400_000,
+              )
+                .toISOString()
+                .slice(0, 10),
+              availability: 'https://schema.org/InStock',
+              url: absoluteUrl(`/perangkat/${device.slug}`),
+            },
+          }
+        : {}),
+    };
+  });
 
   // Pasangan lain dari perangkat yang sama — internal link yang membuat
   // halaman ini tidak menjadi daun mati di grafik tautan. Digabung dari kedua
@@ -160,16 +208,16 @@ export default async function PairComparePage({
             </li>
             <li aria-hidden="true">/</li>
             <li aria-current="page">
-              {a.brand.name} {a.model} vs {b.brand.name} {b.model}
+              {aFull} vs {bFull}
             </li>
           </ol>
         </nav>
 
         <header className={styles.head}>
           <h1 className={styles.title}>
-            <Link href={`/perangkat/${a.slug}`}>{a.brand.name} {a.model}</Link>
+            <Link href={`/perangkat/${a.slug}`}>{aFull}</Link>
             <span className={styles.titleVs}> vs </span>
-            <Link href={`/perangkat/${b.slug}`}>{b.brand.name} {b.model}</Link>
+            <Link href={`/perangkat/${b.slug}`}>{bFull}</Link>
           </h1>
           <p className={styles.lede}>{comparison.summary}</p>
           <div className={styles.metaRow}>
@@ -184,6 +232,14 @@ export default async function PairComparePage({
         <section className={styles.verdict} aria-label="Ringkasan perbedaan">
           <h2 className={styles.verdictTitle}>Ringkasan perbedaan</h2>
           <ul className={styles.verdictList}>
+            {priceVerdict && (
+              <li className={styles.verdictItem} data-verdict="harga">
+                <span className={styles.verdictSide} aria-hidden="true">
+                  Rp
+                </span>
+                <span>{priceVerdict}</span>
+              </li>
+            )}
             {comparison.verdicts.map((sentence, i) => (
               <li key={sentence} className={styles.verdictItem}>
                 <span className={styles.verdictSide} aria-hidden="true">
@@ -198,7 +254,7 @@ export default async function PairComparePage({
         <div className={styles.tableWrap}>
           <table className={styles.table}>
             <caption>
-              Spesifikasi {a.brand.name} {a.model} dan {b.brand.name} {b.model}
+              Spesifikasi {aFull} dan {bFull}
               berdampingan. Baris yang disorot adalah spesifikasi yang berbeda.
             </caption>
             <thead>
@@ -207,13 +263,13 @@ export default async function PairComparePage({
                 <th scope="col">
                   <Link href={`/perangkat/${a.slug}`} className={styles.thLink}>
                     <span className={styles.thBrand}>{a.brand.name}</span>
-                    <span className={styles.thModel}>{a.model}</span>
+                    <span className={styles.thModel}>{aShort}</span>
                   </Link>
                 </th>
                 <th scope="col">
                   <Link href={`/perangkat/${b.slug}`} className={styles.thLink}>
                     <span className={styles.thBrand}>{b.brand.name}</span>
-                    <span className={styles.thModel}>{b.model}</span>
+                    <span className={styles.thModel}>{bShort}</span>
                   </Link>
                 </th>
               </tr>
@@ -247,7 +303,7 @@ export default async function PairComparePage({
                       {c.a.brand.name} vs {c.b.brand.name}
                     </span>
                     <span className={styles.relatedModel}>
-                      {c.a.model} vs {c.b.model}
+                      {deviceModelName({ brandName: c.a.brand.name, model: c.a.model, canonicalName: c.a.canonicalName })} vs {deviceModelName({ brandName: c.b.brand.name, model: c.b.model, canonicalName: c.b.canonicalName })}
                     </span>
                   </Link>
                 </li>

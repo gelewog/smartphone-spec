@@ -351,6 +351,125 @@ export const SPEC_ROW_ICONS: Record<string, ComponentType<IconProps>> = {
   Warna: ColorIcon,
 };
 
+/* ------------------------------ fitur datasheet ------------------------------ */
+
+export function AudioJackIcon(p: IconProps) {
+  return (
+    <svg {...base(p)} strokeWidth={1.8}>
+      <path d="M12 3v6" />
+      <circle cx="12" cy="11" r="2" />
+      <path d="M8 21v-4a4 4 0 0 1 8 0v4" />
+    </svg>
+  );
+}
+
+export function PhoneIcon(p: IconProps) {
+  return (
+    <svg {...base(p)} strokeWidth={1.8}>
+      <path d="M6 3.5h3l1.5 4-2 1.5a11 11 0 0 0 6 6l1.5-2 4 1.5v3A1.5 1.5 0 0 1 18.5 20C10 20 4 14 4 5.5A1.5 1.5 0 0 1 5.5 4Z" />
+    </svg>
+  );
+}
+
+export function VibrationIcon(p: IconProps) {
+  return (
+    <svg {...base(p)} strokeWidth={1.8}>
+      <rect x="8" y="4" width="8" height="16" rx="1.5" />
+      <path d="M4.5 8v8M19.5 8v8" />
+    </svg>
+  );
+}
+
+export function SpeakerIcon(p: IconProps) {
+  return (
+    <svg {...base(p)} strokeWidth={1.8}>
+      <path d="M4 9.5h3l4-3.5v12l-4-3.5H4Z" />
+      <path d="M15 9a4 4 0 0 1 0 6M17.5 6.5a7.5 7.5 0 0 1 0 11" />
+    </svg>
+  );
+}
+
+export function RadioIcon(p: IconProps) {
+  return (
+    <svg {...base(p)} strokeWidth={1.8}>
+      <circle cx="12" cy="12" r="2.5" />
+      <path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9" />
+      <path d="M4.5 4.5a10.6 10.6 0 0 0 0 15M19.5 4.5a10.6 10.6 0 0 1 0 15" />
+    </svg>
+  );
+}
+
+export function GpsIcon(p: IconProps) {
+  return (
+    <svg {...base(p)} strokeWidth={1.8}>
+      <circle cx="12" cy="12" r="6" />
+      <path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3" />
+      <circle cx="12" cy="12" r="1.5" />
+    </svg>
+  );
+}
+
+export function CompassIcon(p: IconProps) {
+  return (
+    <svg {...base(p)} strokeWidth={1.8}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m15.5 8.5-2 5-5 2 2-5Z" />
+    </svg>
+  );
+}
+
+export function AccelerometerIcon(p: IconProps) {
+  return (
+    <svg {...base(p)} strokeWidth={1.8}>
+      <path d="M12 3v4M12 17v4M3 12h4M17 12h4" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+export function FingerprintIcon(p: IconProps) {
+  return (
+    <svg {...base(p)} strokeWidth={1.8}>
+      <path d="M12 4a8 8 0 0 1 8 8" />
+      <path d="M4 12a8 8 0 0 1 8-8" />
+      <path d="M8 12a4 4 0 0 1 8 0v3" />
+      <path d="M12 12v6" />
+      <path d="M6.5 16.5A8 8 0 0 1 6 13" />
+    </svg>
+  );
+}
+
+/** Ikon per fitur datasheet phonedb.net (kunci = nama fitur huruf kecil, "_" pemisah). */
+export const FEATURE_ICONS: Record<string, ComponentType<IconProps>> = {
+  android: PlatformIcon,
+  audio_jack: AudioJackIcon,
+  gsm: CommsIcon,
+  gprs: CommsIcon,
+  edge: CommsIcon,
+  umts: CommsIcon,
+  hspa: CommsIcon,
+  hspa_plus: CommsIcon,
+  lte: CommsIcon,
+  'lte-a': CommsIcon,
+  phone: PhoneIcon,
+  vibration: VibrationIcon,
+  speakerphone: SpeakerIcon,
+  dual_sim: SimIcon,
+  memory_card: StorageIcon,
+  usb_otg: UsbIcon,
+  usb_c: UsbIcon,
+  bluetooth: BluetoothIcon,
+  wlan: WifiIcon,
+  fm: RadioIcon,
+  gps: GpsIcon,
+  glonass: GpsIcon,
+  bds: GpsIcon,
+  compass: CompassIcon,
+  acc: AccelerometerIcon,
+  fingerprint: FingerprintIcon,
+  nfc: NfcIcon,
+};
+
 /* -------------------------------- navigasi -------------------------------- */
 
 export function CatalogIcon(p: IconProps) {

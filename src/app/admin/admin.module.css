@@ -626,6 +626,133 @@
   white-space: nowrap;
 }
 
+/* ---------- Sel harga admin ---------- */
+
+.priceCellInner {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 190px;
+}
+
+.priceValue {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+/*
+ * Nominal tersimpan ditampilkan sebagai tombol agar bisa diklik untuk mulai
+ * mengedit — harga yang sudah terisi tidak punya input sama sekali tanpa ini.
+ */
+.priceValueButton {
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs, 4px);
+  padding: 2px 4px;
+  margin-left: -4px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.priceValueButton:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-hover, var(--bg));
+}
+
+.priceValueButton:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+.priceInputs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.priceInput {
+  width: 96px;
+  min-height: 32px;
+  padding: 4px 8px;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-family: var(--font-mono);
+}
+
+.priceInput::placeholder {
+  color: var(--text-muted);
+}
+
+.priceInput:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+.priceDash {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.priceMeta {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* Harga yang lewat ambang basi ditandai — bukan sekadar info abu-abu. */
+.priceStale {
+  color: var(--warning, var(--accent-strong));
+  font-weight: 600;
+}
+
+/*
+ * Hint konversi kurs (§5.2.1): titik awal, bukan harga final.
+ * Dibuat tombol karena tindakan yang diharapkan adalah "isi kolom dengan
+ * angka ini" — admin masih bisa mengoreksi hasilnya sebelum menyimpan.
+ */
+.priceFxHint {
+  align-self: flex-start;
+  margin-top: 2px;
+  padding: 1px 6px;
+  background: none;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-xs, 4px);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-family: var(--font-mono);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.12s ease, color 0.12s ease;
+}
+
+.priceFxHint:hover {
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.priceFxHint:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+/* Kurs tidak tersedia / basi: beri tahu sebabnya, jangan diam saja. */
+.priceFxHintStale {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-style: italic;
+  white-space: nowrap;
+}
+
 .rowActions {
   display: flex;
   gap: var(--sp-2);

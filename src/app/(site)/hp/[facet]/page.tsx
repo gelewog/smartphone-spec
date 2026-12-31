@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
   FACET_SLUGS,
+  PRICE_FACET_SLUGS,
   getFacet,
   relatedFacets,
   type FacetContext,
@@ -28,7 +29,7 @@ import styles from '../page.module.css';
  */
 export const revalidate = 3600;
 
-/** Kedelapan facet di-prerender saat build; slug lain 404. */
+/** Semua facet di-prerender saat build; slug lain 404. */
 export function generateStaticParams() {
   return FACET_SLUGS.map((facet) => ({ facet }));
 }
@@ -219,7 +220,9 @@ export default async function FacetPage({
                     ? 'dari storage terbesar'
                     : facet.slug === 'ram-8gb'
                       ? 'dari RAM terbesar'
-                      : 'dari yang terbaru'}
+                      : facet.slug in PRICE_FACET_SLUGS
+                        ? 'dari harga termurah'
+                        : 'dari yang terbaru'}
           </p>
         </div>
 

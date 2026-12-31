@@ -90,6 +90,17 @@ const EDITION_INTENSIFIERS = new Set([
   'basic',
   'special',
   'limited',
+  // Kata edisi yang muncul di data nyata tapi dulu lolos ke nama kanonik:
+  // "Mi 15 5G Diamond Limited Edition" → "Mi 15 5G Diamond",
+  // "Mi Mix Flip 2 5G Customized Edition" → "…5G Customized".
+  // Keduanya bukan nama produk; tanpa ini satu model terpecah jadi beberapa
+  // grup varian yang masing-masing jadi halaman publik sendiri.
+  'diamond',
+  'customized',
+  'customised',
+  'satellite',
+  // "Dual Satellite Edition": setelah "Satellite" dibuang, "Dual" menggantung.
+  'dual',
 ]);
 
 /** Kata wilayah/bahasa. Hanya dibuang di ekor nama yang sudah dipangkas. */
@@ -101,6 +112,14 @@ const REGION_WORDS = new Set([
   'cn', 'china', 'chinese',
   'mea', 'latam', 'apac', 'emea',
 ]);
+
+/**
+ * Penanda varian operator/pasar yang menempel di EKOR nama dan bukan bagian
+ * nama produk. Berbeda dari `REGION_WORDS` (kata wilayah seperti "EU", "IN"):
+ * ini kode carrier. "Galaxy Z Fold7 5G UW" adalah varian US, bukan produk
+ * berbeda dari "Galaxy Z Fold7 5G".
+ */
+const TRAILING_VARIANT_MARKERS = new Set(['uw']);
 
 /** Ukuran storage/RAM: "128GB", "8+256GB", "6GB". */
 const STORAGE_RE = /^\d+\+?\d*gb$/i;
@@ -178,6 +197,19 @@ export function parseCanonical(
     // dan "Toshiba e400" menjadi "e400" — nama yang tidak dicari siapa pun.
     if (rest && hasMeaningfulWord(rest)) base = rest;
   }
+
+  // 2b. Buang kode pabrik yang menempel di DEPAN nama.
+  //
+  //     Data Samsung menyimpan kode SKU sebelum nama produk:
+  //       "SM-F966B/DS Galaxy Z Fold7 5G Global …" → "Galaxy Z Fold7 5G"
+  //       "SM-F966U Galaxy Z Fold7 5G UW …"        → "Galaxy Z Fold7 5G"
+  //       "SM-F9660 Galaxy Z Fold7 5G …"           → "Galaxy Z Fold7 5G"
+  //
+  //     Tanpa ini ketiga SKU itu punya canonicalName berbeda, membentuk tiga
+  //     grup varian terpisah, dan masing-masing menjadi halaman publik sendiri
+  //     (tiga URL duplikat di mata mesin pencari). Kode pabrik tidak pernah
+  //     dicari orang; yang dicari "Galaxy Z Fold7".
+  base = stripLeadingFactoryCode(base);
 
   const tokens = base.split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return { canonical: raw, variants: [] };
@@ -259,7 +291,7 @@ export function parseCanonical(
   //    tidak pernah habis.
   while (cut > 1) {
     const last = tokens[cut - 1].toLowerCase().replace(/[^a-z0-9]/g, '');
-    if (REGION_WORDS.has(last)) {
+    if (REGION_WORDS.has(last) || TRAILING_VARIANT_MARKERS.has(last)) {
       cut -= 1;
       continue;
     }
@@ -285,6 +317,33 @@ export function parseCanonical(
   const variants = variantTokens.length > 0 ? [variantTokens.join(' ')] : [];
 
   return { canonical, variants };
+}
+
+/**
+ * Buang kode pabrik yang menempel di AWAL nama model.
+ *
+ * Data Samsung menaruh kode SKU sebelum nama produk:
+ *   "SM-F966B/DS Galaxy Z Fold7 5G …"  -> "Galaxy Z Fold7 5G"
+ *   "SM-F966U Galaxy Z Fold7 5G UW …"  -> "Galaxy Z Fold7 5G"
+ *   "SM-F9660 Galaxy Z Fold7 5G …"     -> "Galaxy Z Fold7 5G"
+ *
+ * Tanpa ini tiap SKU membentuk grup varian sendiri dan menjadi halaman
+ * publik terpisah — tiga URL untuk satu produk. Kode pabrik tidak pernah
+ * diketik orang ke kolom pencarian.
+ *
+ * Pengaman: hanya token PERTAMA, hanya bentuk `XXX-1234` (huruf, strip,
+ * alfanumerik, garis miring opsional), dan hanya bila masih ada nama produk
+ * sesudahnya yang punya kata bermakna. "Galaxy Z Fold7" tidak cocok pola,
+ * jadi aman.
+ */
+function stripLeadingFactoryCode(value: string): string {
+  const parts = value.split(/\s+/);
+  const lead = parts[0];
+  if (!lead || parts.length < 2) return value;
+  const FACTORY_PREFIX = /^[A-Z]{1,3}-[A-Z0-9]+(\/[A-Z0-9]+)?$/i;
+  if (!FACTORY_PREFIX.test(lead)) return value;
+  const rest = parts.slice(1).join(' ').trim();
+  return rest && hasMeaningfulWord(rest) ? rest : value;
 }
 
 /** Apakah kata ini bagian nama produk yang tidak boleh dipotong sendiri. */

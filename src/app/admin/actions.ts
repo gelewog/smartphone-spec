@@ -9,7 +9,7 @@ import { prisma } from '@/lib/prisma';
 import { slugify } from '@/lib/utils';
 import { verifyAdminPassword, createSession, destroySession, isAuthenticated } from '@/lib/auth';
 import { fetchDeviceById, findFirstDeviceId, findLatestDeviceId } from '@/lib/phonedb';
-import { importMappedDevice } from '@/lib/phonedb-import';
+import { importAndGroupDevice } from '@/lib/phonedb-import';
 import { readMissingIds } from '@/lib/scrape-missing';
 import type { ScrapeInfo } from '@/lib/scrape-types';
 
@@ -317,12 +317,18 @@ export async function scrapeOneAction(
     const detail = await fetchDeviceById(id);
     if (!detail) return { error: `ID ${id} tidak ada di phonedb.net.` };
 
-    const { model } = await importMappedDevice(id, detail.mapped, detail.brandName);
+    const { model, variant } = await importAndGroupDevice(
+      id,
+      detail.mapped,
+      detail.brandName,
+    );
     revalidatePath('/admin');
     revalidatePath('/katalog');
     revalidatePath('/banding');
     return {
-      ok: `${model} (ID ${id}) berhasil diimpor.`,
+      ok: `${model} (ID ${id}) berhasil diimpor.${
+        variant.variantCount > 0 ? ` ${variant.variantCount} varian digabung ke halaman induk.` : ''
+      }`,
       info: await scrapeInfoAction(),
     };
   } catch (e) {
@@ -335,13 +341,40 @@ export async function scrapeOneAction(
 interface BulkPriceEntry {
   deviceId: string;
   priceIdr: number | null;
+  /** Batas atas rentang harga; abaikan bila kosong/tidak lebih besar dari priceIdr. */
+  priceMaxIdr?: number | null;
 }
 
-/** Update harga massal — menerima array {deviceId, priceIdr}. */
+/** Plafon harga ponsel — di atas ini pasti salah ketik (mis. kurs belum dikonversi). */
+const MAX_RUPIAH = 1_000_000_000;
+
+/** Angka rupiah yang sah: bulat dan positif. `null` = bukan angka yang bisa dipakai. */
+function cleanRupiah(raw: unknown): number | null {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return null;
+  const n = Math.round(raw);
+  if (n <= 0) return null;
+  // Menyimpan harga 5 miliar merusak sort termahal dan membuat `offers`
+  // JSON-LD mengklaim harga yang tidak masuk akal.
+  if (n > MAX_RUPIAH) return null;
+  return n;
+}
+
+/**
+ * Update harga massal — menerima array `{deviceId, priceIdr, priceMaxIdr?}`.
+ *
+ * Yang ditulis selalu lengkap supaya harga yang tersimpan bisa dipercaya:
+ *  - `priceUpdatedAt` = sekarang (harga ini baru diverifikasi manusia)
+ *  - `priceSource` = 'manual' (beda dari 'phonedb' hasil scraping, sehingga
+ *    importer berikutnya tahu baris mana yang tidak boleh ditimpa)
+ *
+ * `priceIdr` kosong berarti menghapus harga — `priceUpdatedAt` ikut dikosongkan
+ * supaya tidak ada baris "pernah diverifikasi" tanpa harga yang bisa
+ * membuat gerbang JSON-LD salah menilai kesegaran.
+ */
 export async function bulkUpdatePricesAction(
   _prev: unknown,
   formData: FormData,
-): Promise<{ error?: string; updated: number }> {
+): Promise<{ error?: string; updated: number; skipped?: number }> {
   await requireAuth();
 
   const entriesRaw = str(formData.get('entries'));
@@ -354,37 +387,57 @@ export async function bulkUpdatePricesAction(
     return { error: 'Data harga tidak valid.', updated: 0 };
   }
 
-  if (entries.length === 0) return { updated: 0 };
+  if (!Array.isArray(entries) || entries.length === 0) return { updated: 0 };
 
-  // Validasi device IDs exist
-  const ids = entries.map(e => e.deviceId).filter(Boolean);
+  const ids = entries.map((e) => e.deviceId).filter(Boolean);
   if (ids.length === 0) return { updated: 0 };
 
   const now = new Date();
   let updated = 0;
+  let skipped = 0;
 
   for (const entry of entries) {
-    if (!entry.deviceId) continue;
-    const priceValue = typeof entry.priceIdr === 'number' && Number.isFinite(entry.priceIdr)
-      ? entry.priceIdr
-      : null;
+    if (!entry?.deviceId) {
+      skipped += 1;
+      continue;
+    }
+
+    const priceValue = cleanRupiah(entry.priceIdr);
+    const maxRaw = cleanRupiah(entry.priceMaxIdr);
+    // Rentang hanya bermakna kalau ada batas bawah DAN batas atas lebih besar.
+    // Batas atas tanpa batas bawah akan tampil sebagai "– Rp 2.699.000".
+    const maxValue =
+      priceValue !== null && maxRaw !== null && maxRaw > priceValue ? maxRaw : null;
+
+    if (priceValue === null && entry.priceIdr !== null && entry.priceIdr !== undefined) {
+      // Ada nilai tapi tidak lolos validasi (negatif / > 1 miliar) — jangan
+      // diam-diam menghapus harga yang sudah benar.
+      skipped += 1;
+      continue;
+    }
 
     try {
       await prisma.device.update({
         where: { id: entry.deviceId },
         data: {
           priceIdr: priceValue,
+          priceMaxIdr: maxValue,
           priceUpdatedAt: priceValue !== null ? now : null,
+          priceSource: priceValue !== null ? 'manual' : null,
         },
       });
       updated += 1;
     } catch {
-      // Abaikan device yang mungkin sudah dihapus
+      // Device mungkin sudah dihapus — hitung sebagai dilewati, bukan error.
+      skipped += 1;
     }
   }
 
   revalidatePath('/admin');
   revalidatePath('/katalog');
   revalidatePath('/banding');
-  return { updated };
+  // Halaman detail ikut menampilkan harga & `offers` JSON-LD, jadi cache-nya
+  // juga harus dibuang — kalau tidak, harga baru tidak muncul sampai ISR basi.
+  revalidatePath('/perangkat/[slug]', 'page');
+  return { updated, skipped };
 }

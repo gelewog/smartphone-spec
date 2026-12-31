@@ -1,4 +1,6 @@
 import { formatStorage, statusLabel } from './utils';
+import { deviceFullName, deviceModelName } from './device-name';
+import { formatIdr, formatIdrRange, priceFreshness } from './price';
 
 /**
  * Logika perbandingan dua perangkat — murni, tanpa Prisma maupun React.
@@ -13,6 +15,7 @@ import { formatStorage, statusLabel } from './utils';
 export type PairDevice = {
   slug: string;
   model: string;
+  canonicalName?: string | null;
   year: number;
   status: string;
   displaySize: number | null;
@@ -42,6 +45,23 @@ export type PairDevice = {
   weight: number | null;
   build: string | null;
   colors: string | null;
+  /**
+   * Harga Rupiah terendah (nullable = belum ada data). Dipakai untuk baris
+   * harga di tabel perbandingan dan kalimat verdict harga.
+   */
+  priceIdr?: number | null;
+  /** Batas atas rentang harga; `null` = harga tunggal. */
+  priceMaxIdr?: number | null;
+  /** Kapan harga terakhir diverifikasi — dipakai menandai harga basi. */
+  priceUpdatedAt?: Date | string | null;
+  /**
+   * Jumlah kunjungan halaman detail (ROADMAP §6.1 kriteria #3).
+   *
+   * Opsional karena dua alasan: (a) data lama sebelum kolom `views` ada, dan
+   * (b) `comparePair()` tidak membutuhkannya — hanya pemeringkat pasangan.
+   * Absen diperlakukan sebagai 0, bukan `undefined` yang merusak aritmetika.
+   */
+  views?: number | null;
   brand: { name: string; slug: string };
 };
 
@@ -171,6 +191,26 @@ const FIELDS: FieldDef[] = [
     higherIsBetter: null,
     raw: (d) => d.status,
     display: (d) => statusLabel(d.status),
+  },
+  {
+    key: 'priceIdr',
+    label: 'Harga',
+    group: 'umum',
+    kind: 'number',
+    // Lebih murah lebih baik — ini satu-satunya field di mana "kecil" berarti
+    // menang, dan justru itu yang dicari orang saat membandingkan dua ponsel.
+    higherIsBetter: false,
+    raw: (d) => d.priceIdr ?? null,
+    display: (d) => {
+      const text = formatIdrRange(d.priceIdr, d.priceMaxIdr);
+      if (!text) return 'Harga belum tersedia';
+      // Harga basi tetap ditampilkan, tapi tidak boleh terbaca sebagai harga
+      // hari ini — sama seperti penandaan di kartu katalog.
+      return priceFreshness(d.priceUpdatedAt).stale
+        ? `${text} (perlu dicek)`
+        : text;
+    },
+    formatNumber: (n) => formatIdr(n) ?? String(n),
   },
 
   // --- Layar ---
@@ -499,12 +539,20 @@ function joinClauses(clauses: string[]): string {
 }
 
 function displayName(d: PairDevice): string {
-  return `${d.brand.name} ${d.model}`;
+  return deviceFullName({
+    brandName: d.brand.name,
+    model: d.model,
+    canonicalName: d.canonicalName,
+  });
 }
 
 /** Nama pendek untuk kalimat kedua — merek sudah disebut di kalimat pertama. */
 function shortName(d: PairDevice): string {
-  return d.model;
+  return deviceModelName({
+    brandName: d.brand.name,
+    model: d.model,
+    canonicalName: d.canonicalName,
+  });
 }
 
 function computeDiff(field: FieldDef, a: PairDevice, b: PairDevice): PairDiff {
@@ -551,7 +599,20 @@ function computeDiff(field: FieldDef, a: PairDevice, b: PairDevice): PairDiff {
 export function comparePair(a: PairDevice, b: PairDevice): PairComparison {
   const diffs = FIELDS.map((field) => computeDiff(field, a, b));
 
-  const comparedCount = diffs.filter((d) => d.aLabel !== '—' && d.bLabel !== '—').length;
+  /*
+   * "Terisi di kedua sisi" diukur dari nilai MENTAH, bukan dari label tampil.
+   * Alasannya: harga yang belum ada ditampilkan sebagai "Harga belum tersedia"
+   * (bukan "—"), jadi menghitung dari label akan menganggap harga sudah
+   * dibandingkan padahal tidak ada angkanya sama sekali — dan `comparedCount`
+   * yang menggelembung membuat kalimat "N dari M spesifikasi" jadi salah.
+   */
+  const comparedCount = FIELDS.filter((field) => {
+    const rawA = field.raw(a);
+    const rawB = field.raw(b);
+    const hasA = rawA !== null && rawA !== undefined && rawA !== '';
+    const hasB = rawB !== null && rawB !== undefined && rawB !== '';
+    return hasA && hasB;
+  }).length;
   const diffCount = diffs.filter((d) => d.different).length;
 
   const groups: PairDiffGroup[] = PAIR_GROUPS.map((group) => ({
@@ -677,6 +738,83 @@ export function isIndexablePair(a: PairDevice, b: PairDevice): boolean {
 }
 
 /**
+ * Kalimat verdict harga untuk halaman perbandingan (dua perangkat).
+ *
+ * Dipindahkan ke sini (dari `app/(site)/banding/compare.ts`) supaya halaman
+ * `/banding/[pair]` yang statis dan alat interaktif `/banding` memakai kalimat
+ * yang SAMA PERSIS. Dua implementasi berarti dua ambang: cukup satu di antaranya
+ * menganggap harga 0 sebagai "gratis", dan halaman statis mulai mengklaim
+ * sesuatu yang tidak ditunjukkan alat interaktif.
+ *
+ * Aturannya ketat karena harga adalah satu-satunya field di mana "lebih kecil"
+ * berarti menang, jadi kesalahan di sini langsung menyesatkan pembaca:
+ *  - perangkat tanpa harga DIKELUARKAN dari perbandingan (bukan dianggap 0,
+ *    yang akan membuatnya tampak paling murah)
+ *  - hanya kalau minimal dua perangkat punya harga, dan yang termurah tunggal
+ *  - selisih ditulis dalam Rupiah, bukan persen, supaya bisa dicek pembaca
+ *
+ * Mengembalikan `null` bila tidak ada kesimpulan yang jujur bisa dibuat —
+ * pemanggil lalu tidak menampilkan kalimat apa pun.
+ */
+/**
+ * Nilai harga bisa datang dalam tiga bentuk, tergantung pemanggil:
+ * `number` (modul perbandingan yang sudah dinormalisasi), Prisma `Decimal`
+ * (halaman `/banding` interaktif yang memakai baris database apa adanya), atau
+ * `string` (hasil `JSON.parse`). Menerima ketiganya di sini lebih aman daripada
+ * memaksa pemanggil mengonversi — konversi yang terlupa akan menghasilkan
+ * perbandingan string (`"999999" < "2000000"` bernilai `false`) yang tampak
+ * benar sampai ada yang memeriksa angkanya.
+ */
+type PriceLike =
+  | number
+  | string
+  | { toNumber(): number }
+  | null
+  | undefined;
+
+function priceNumber(value: PriceLike): number | null {
+  if (value == null) return null;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string') {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  }
+  const n = value.toNumber();
+  return Number.isFinite(n) ? n : null;
+}
+
+export function priceComparisonVerdict(
+  a: Pick<PairDevice, 'brand' | 'model' | 'canonicalName'> & { priceIdr?: PriceLike },
+  b: Pick<PairDevice, 'brand' | 'model' | 'canonicalName'> & { priceIdr?: PriceLike },
+): string | null {
+  const priced = [a, b]
+    .map((d) => ({ device: d, price: priceNumber(d.priceIdr) }))
+    .filter((entry): entry is { device: typeof a; price: number } => entry.price != null && entry.price > 0);
+  if (priced.length < 2) return null;
+
+  const cheapest = priced.reduce((min, entry) => (entry.price < min.price ? entry : min));
+  const cheapestPrice = cheapest.price;
+
+  // Harga yang sama = tidak ada yang lebih murah; jangan mengarang pemenang.
+  const tied = priced.filter((entry) => entry.price === cheapestPrice);
+  if (tied.length > 1) {
+    return `Kedua perangkat dijual dengan harga yang sama (${formatIdrRange(cheapestPrice)}).`;
+  }
+
+  const dearer = priced.find((entry) => entry !== cheapest)!;
+  const diff = dearer.price - cheapestPrice;
+
+  const nameOf = (d: typeof a) =>
+    deviceFullName({
+      brandName: d.brand.name,
+      model: d.model,
+      canonicalName: d.canonicalName,
+    });
+
+  return `${nameOf(cheapest.device)} lebih murah ${formatIdrRange(diff)} dibanding ${nameOf(dearer.device)}.`;
+}
+
+/**
  * Peringkat relevansi untuk internal link "bandingkan dengan".
  *
  * Memilih pasangan dengan `diffCount` TERBESAR akan memasangkan flagship
@@ -687,12 +825,38 @@ export function isIndexablePair(a: PairDevice, b: PairDevice): boolean {
  * Skor = jarak tahun (prioritas utama) + selisih dari titik "ideal" perbedaan.
  * Titik ideal dipakai, bukan diffCount maksimum, supaya yang terpilih adalah
  * perangkat yang benar-benar bersaing — bukan yang kebetulan jauh di atas/bawah.
+ *
+ * Tentang `views` (ROADMAP §6.1 kriteria #3): popularitas masuk sebagai
+ * pecahan < 1, bukan sebagai suku terpisah. Efeknya penting:
+ *
+ *   - Dua pasangan dengan skor struktural sama (tahun sama, diffCount sama)
+ *     akan diurutkan berdasarkan popularitas — inilah yang diminta kriteria #3.
+ *   - Pasangan yang kalah satu tahun SELALU kalah, sepopuler apa pun ia.
+ *     Bobot setara akan membuat "flagship 2024 vs HP murah 2019" yang kebetulan
+ *     ramai menyalip pasangan seangkatan — persis kesalahan yang dihindari
+ *     paragraf di atas.
+ *
+ * Pecahannya `pop/(pop+1)`, jadi ia asimtot ke 1 dan tidak pernah mencapai 1:
+ * tidak ada jumlah views yang bisa menembus selisih satu poin struktural.
  */
 const IDEAL_DIFF = 12;
 
+/** Views sebagai pecahan [0, 1) — monoton naik, tak pernah menyentuh 1. */
+function popularityFraction(views: number | null | undefined): number {
+  const total = Math.max(0, views ?? 0);
+  return total / (total + 1);
+}
+
 export function pairRelevance(candidate: { a: PairDevice; b: PairDevice; diffCount: number }): number {
   const yearGap = Math.abs(candidate.a.year - candidate.b.year);
-  return yearGap * 100 + Math.abs(candidate.diffCount - IDEAL_DIFF);
+  const structural = yearGap * 100 + Math.abs(candidate.diffCount - IDEAL_DIFF);
+  // Jumlah views kedua perangkat: pasangan yang dua-duanya sering dibuka lebih
+  // layak ditautkan daripada pasangan yang hanya satu sisinya populer.
+  const popularity =
+    popularityFraction(candidate.a.views) + popularityFraction(candidate.b.views);
+  // Dikurangi karena skor lebih kecil = lebih relevan (dipakai sebagai kunci
+  // urut menaik di `rankPairsForDevice` dan `selectPairCandidates`).
+  return structural - popularity;
 }
 
 /**

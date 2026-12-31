@@ -6,6 +6,7 @@ import {
   pairDiffThreshold,
   parsePairCandidates,
   pairRelevance,
+  priceComparisonVerdict,
   rankPairsForDevice,
   selectPairCandidates,
   MIN_DIFF_CROSS_BRAND,
@@ -302,6 +303,126 @@ describe('peringkat relevansi internal link', () => {
       diffCount: 12,
     }));
     expect(rankPairsForDevice(candidates, 'a', 2)).toHaveLength(2);
+  });
+});
+
+/**
+ * Kriteria pasangan #3 (ROADMAP §6.1): pasangan yang benar-benar dibuka
+ * pembaca. Sinyal ini hanya boleh menjadi TIE-BREAKER — popularitas tidak
+ * boleh mengalahkan kriteria struktural (jarak tahun, diffCount) yang sudah
+ * terbukti menentukan relevansi. Kalau views diberi bobot setara, pasangan
+ * "flagship 2024 vs HP murah 2026" yang kebetulan banyak dibuka akan
+ * menyalip pasangan sekelas yang seharusnya diprioritaskan.
+ */
+describe('sinyal views pada relevansi pasangan', () => {
+  it('memecah seri dengan popularitas saat skor struktural sama', () => {
+    const sepi = {
+      a: { ...device({ slug: 'a' }), views: 0 },
+      b: { ...device({ slug: 'b' }), views: 0 },
+      diffCount: 12,
+    };
+    const populer = {
+      a: { ...device({ slug: 'c' }), views: 900 },
+      b: { ...device({ slug: 'd' }), views: 400 },
+      diffCount: 12,
+    };
+    // Skor struktural identik (tahun sama, diffCount sama) → views menentukan.
+    expect(pairRelevance(populer)).toBeLessThan(pairRelevance(sepi));
+  });
+
+  it('tidak pernah mengalahkan jarak tahun', () => {
+    const seangkatanSepi = {
+      a: { ...device({ slug: 'a', year: 2024 }), views: 0 },
+      b: { ...device({ slug: 'b', year: 2024 }), views: 0 },
+      diffCount: 12,
+    };
+    const bedaTahunPopuler = {
+      a: { ...device({ slug: 'c', year: 2024 }), views: 999_999 },
+      b: { ...device({ slug: 'd', year: 2019 }), views: 999_999 },
+      diffCount: 12,
+    };
+    expect(pairRelevance(seangkatanSepi)).toBeLessThan(pairRelevance(bedaTahunPopuler));
+  });
+
+  it('memperlakukan views yang tidak tersedia sebagai nol, bukan NaN', () => {
+    // `views` absen = data lama sebelum kolom ini ada. Skor harus tetap angka.
+    const tanpaViews = { a: device({ slug: 'a' }), b: device({ slug: 'b' }), diffCount: 12 };
+    expect(Number.isFinite(pairRelevance(tanpaViews))).toBe(true);
+  });
+
+  it('memakai jumlah views kedua perangkat, bukan salah satu saja', () => {
+    const hanyaA = {
+      a: { ...device({ slug: 'a' }), views: 500 },
+      b: { ...device({ slug: 'b' }), views: 0 },
+      diffCount: 12,
+    };
+    const keduanya = {
+      a: { ...device({ slug: 'c' }), views: 500 },
+      b: { ...device({ slug: 'd' }), views: 500 },
+      diffCount: 12,
+    };
+    expect(pairRelevance(keduanya)).toBeLessThan(pairRelevance(hanyaA));
+  });
+
+  it('mengurutkan pasangan populer lebih dulu di rankPairsForDevice', () => {
+    const candidates = [
+      {
+        a: { ...device({ slug: 'target' }), views: 10 },
+        b: { ...device({ slug: 'sepi' }), views: 0 },
+        slug: 'sepi-vs-target',
+        diffCount: 12,
+      },
+      {
+        a: { ...device({ slug: 'populer' }), views: 800 },
+        b: { ...device({ slug: 'target' }), views: 10 },
+        slug: 'populer-vs-target',
+        diffCount: 12,
+      },
+    ];
+    const ranked = rankPairsForDevice(candidates, 'target', 2);
+    expect(ranked[0].slug).toBe('populer-vs-target');
+  });
+});
+
+/**
+ * Verdict harga di halaman perbandingan statis (Task 8).
+ *
+ * Halaman `/banding/[pair]` sebelumnya hanya punya verdict spesifikasi; kalimat
+ * harga hanya muncul di alat interaktif. Akibatnya halaman yang justru
+ * diindeks — yang dibaca orang dari hasil pencarian — tidak pernah menyebut
+ * harga sama sekali, padahal itu pertanyaan pertama pembeli.
+ *
+ * Kontrak yang dijaga: tidak pernah mengarang pemenang saat harga tidak
+ * sebanding. Perangkat tanpa harga dikeluarkan, bukan dianggap 0.
+ */
+describe('priceComparisonVerdict', () => {
+  const dev = (slug: string, priceIdr: number | null) => ({
+    slug,
+    model: slug.toUpperCase(),
+    canonicalName: null,
+    priceIdr,
+    brand: { name: 'Merek', slug: 'merek' },
+  });
+
+  it('menyebut selisih Rupiah saat kedua perangkat berharga', () => {
+    const text = priceComparisonVerdict(dev('murah', 2_000_000), dev('mahal', 3_500_000));
+    expect(text).toContain('lebih murah');
+    expect(text).toContain('1.500.000');
+  });
+
+  it('mengembalikan null bila hanya satu perangkat punya harga', () => {
+    expect(priceComparisonVerdict(dev('a', 2_000_000), dev('b', null))).toBeNull();
+  });
+
+  it('mengembalikan null bila harga nol (belum diisi, bukan gratis)', () => {
+    expect(priceComparisonVerdict(dev('a', 0), dev('b', 3_000_000))).toBeNull();
+  });
+
+  it('tidak mengarang pemenang saat harga sama', () => {
+    const text = priceComparisonVerdict(dev('a', 2_000_000), dev('b', 2_000_000));
+    expect(text).not.toBeNull();
+    expect(text).not.toContain('lebih murah');
+    expect(text).toContain('sama');
   });
 });
 

@@ -4,6 +4,13 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import styles from './admin.module.css';
 import { deleteDeviceAction, bulkUpdatePricesAction } from './actions';
+import {
+  formatIdr,
+  formatIdrRange,
+  formatRefPrice,
+  idrDigits,
+  priceFreshness,
+} from '@/lib/price';
 
 export interface DeviceRow {
   id?: string;
@@ -14,8 +21,31 @@ export interface DeviceRow {
   imageUrl: string | null;
   has5g?: boolean;
   brand: { name: string };
-  /** Harga dalam Rupiah (nullable). */
+  /** Harga terendah dalam Rupiah (nullable = belum ada data). */
   priceIdr?: number | null;
+  /** Batas atas rentang harga dalam Rupiah (nullable = harga tunggal). */
+  priceMaxIdr?: number | null;
+  /**
+   * Harga acuan RILIS dari sumber (mis. `149` + `EUR`), BUKAN harga pasar.
+   * Ditampilkan di samping harga Rupiah supaya admin bisa memeriksa asal
+   * angkanya — kolom Rupiah sering diisi manual dari angka ini.
+   */
+  releasePriceAmount?: number | null;
+  releasePriceCurrency?: string | null;
+  /**
+   * Titik awal konversi dari tabel `FxRate` (Rupiah). `null` bila kurs mata
+   * uang ini tidak tersedia atau sudah basi.
+   *
+   * SENGAJA tidak disimpan otomatis: RRP negara pertama terbit bukan harga
+   * ritel Indonesia. Angka ini hanya ditampilkan agar admin tidak perlu
+   * membuka kalkulator — keputusan tetap milik manusia.
+   */
+  fxConvertedIdr?: number | null;
+  /** `ok` | `stale` | `missing` | `no-ref` — menentukan pesan hint di kolom harga. */
+  fxStatus?: 'ok' | 'stale' | 'missing' | 'no-ref';
+  /** ISO string; `null` = belum pernah diverifikasi. */
+  priceUpdatedAt?: string | null;
+  priceSource?: string | null;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -48,8 +78,12 @@ export default function DeviceList({
   const [query, setQuery] = useState('');
   const [brand, setBrand] = useState('');
   const [status, setStatus] = useState('');
-  /** {deviceId: rawPriceString} — input field tidak terkontrol langsung */
-  const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
+  /** '' | 'missing' | 'stale' — filter khusus kolom harga. */
+  const [priceFilter, setPriceFilter] = useState('');
+  /** {deviceId: {min, max}} — input field tidak terkontrol langsung */
+  const [priceDrafts, setPriceDrafts] = useState<
+    Record<string, { min: string; max: string }>
+  >({});
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState('');
 
@@ -63,24 +97,42 @@ export default function DeviceList({
     return devices.filter((d) => {
       if (brand && d.brand.name !== brand) return false;
       if (status && d.status !== status) return false;
+      if (priceFilter === 'missing' && d.priceIdr != null && d.priceIdr > 0) return false;
+      if (
+        priceFilter === 'stale' &&
+        // Harga kosong sudah ditangkap filter "belum ada harga" — di sini
+        // hanya harga yang ADA tapi tanggal verifikasinya sudah lewat ambang.
+        (d.priceIdr == null || d.priceIdr <= 0 || !priceFreshness(d.priceUpdatedAt).stale)
+      ) {
+        return false;
+      }
       if (!q) return true;
       return `${d.brand.name} ${d.model} ${d.year}`.toLowerCase().includes(q);
     });
-  }, [devices, query, brand, status]);
+  }, [devices, query, brand, status, priceFilter]);
 
   const rows = compact ? devices : filtered;
   const isFiltered = !compact && rows.length !== devices.length;
 
   /** Inline handler untuk bulk save harga — akses closure state langsung. */
   async function handleSavePrices() {
+    // Hanya baris yang benar-benar diketik admin yang dikirim. Mengirim semua
+    // baris berarti menimpa harga yang sudah benar dengan `null` hanya karena
+    // admin sedang mengisi perangkat lain.
     const entries = rows
       .filter((d) => d.id)
-      .map((d) => ({
-        deviceId: d.id!,
-        priceIdr: Number(priceDrafts[d.id!]?.replace(/[^0-9]/g, '')) || null,
-      }));
+      .map((d) => {
+        const draft = priceDrafts[d.id!];
+        const min = Number((draft?.min ?? '').replace(/[^0-9]/g, ''));
+        const max = Number((draft?.max ?? '').replace(/[^0-9]/g, ''));
+        return {
+          deviceId: d.id!,
+          priceIdr: min > 0 ? min : null,
+          priceMaxIdr: max > 0 ? max : null,
+        };
+      });
 
-    const filled = entries.filter((e) => e.priceIdr && e.priceIdr > 0);
+    const filled = entries.filter((e) => e.priceIdr !== null);
     if (filled.length === 0) return;
 
     setSaving(true);
@@ -93,10 +145,13 @@ export default function DeviceList({
       if (res.error) {
         setSaveMsg(`Error: ${res.error}`);
       } else {
-        setSaveMsg(`${res.updated} harga berhasil disimpan.`);
+        const skipped = res.skipped ? ` (${res.skipped} dilewati)` : '';
+        setSaveMsg(`${res.updated} harga berhasil disimpan${skipped}.`);
         // Reset drafts
-        const cleared: Record<string, string> = {};
-        rows.forEach((d) => { if (d.id) cleared[d.id] = ''; });
+        const cleared: Record<string, { min: string; max: string }> = {};
+        rows.forEach((d) => {
+          if (d.id) cleared[d.id] = { min: '', max: '' };
+        });
         setPriceDrafts(cleared);
       }
     } catch {
@@ -169,6 +224,20 @@ export default function DeviceList({
             <option value="upcoming">Upcoming</option>
             <option value="discontinued">Discontinued</option>
           </select>
+
+          <label htmlFor="device-price" className="sr-only">
+            Filter harga
+          </label>
+          <select
+            id="device-price"
+            className={styles.select}
+            value={priceFilter}
+            onChange={(e) => setPriceFilter(e.target.value)}
+          >
+            <option value="">Semua harga</option>
+            <option value="missing">Belum ada harga</option>
+            <option value="stale">Harga perlu diperbarui</option>
+          </select>
         </div>
       )}
 
@@ -194,7 +263,7 @@ export default function DeviceList({
           </h2>
           <p className={styles.emptyText}>
             {isFiltered
-              ? 'Coba ubah kata kunci atau hapus filter merek/status.'
+              ? 'Coba ubah kata kunci atau hapus filter merek/status/harga.'
               : 'Tambahkan perangkat pertama untuk mulai mengisi database spesifikasi.'}
           </p>
           {isFiltered ? (
@@ -205,6 +274,7 @@ export default function DeviceList({
                 setQuery('');
                 setBrand('');
                 setStatus('');
+                setPriceFilter('');
               }}
             >
               Reset filter
@@ -278,7 +348,15 @@ export default function DeviceList({
                       <PriceInput
                         deviceId={d.id ?? ''}
                         currentPrice={d.priceIdr ?? null}
-                        value={priceDrafts[d.id ?? ''] ?? ''}
+                        currentMax={d.priceMaxIdr ?? null}
+                        refPrice={formatRefPrice(
+                          d.releasePriceAmount,
+                          d.releasePriceCurrency,
+                        )}
+                        fxConvertedIdr={d.fxConvertedIdr ?? null}
+                        fxStatus={d.fxStatus}
+                        freshness={priceFreshness(d.priceUpdatedAt)}
+                        value={priceDrafts[d.id ?? ''] ?? { min: '', max: '' }}
                         onChange={(val) =>
                           setPriceDrafts((prev) => ({ ...prev, [d.id ?? '']: val }))
                         }
@@ -410,52 +488,136 @@ function DeleteButton({ id, label }: { id?: string; label?: string }) {
 
 /* ---------- Price Input (inline editing) ---------- */
 
-function formatIdr(n: number | null): string {
-  if (n == null || n === 0) return '';
-  return n.toLocaleString('id-ID');
-}
-
+/**
+ * Sel harga di tabel admin: input rentang Rupiah + konteks yang membuat
+ * angkanya bisa diperiksa.
+ *
+ * Tiga hal yang sengaja ditampilkan bersamaan karena tanpanya admin mengisi
+ * kolom Rupiah secara buta:
+ *  - harga referensi asli dari sumber (`149 EUR`) — asal angkanya
+ *  - kesegaran (`Diperbarui 3 hari lalu`) — kapan terakhir diverifikasi
+ *  - rentang (`Rp 2.299.000 – 2.699.000`) — untuk perangkat multi-varian
+ */
 function PriceInput({
   deviceId,
   currentPrice,
+  currentMax,
+  refPrice,
+  fxConvertedIdr,
+  fxStatus,
+  freshness,
   value,
   onChange,
 }: {
   deviceId: string;
   currentPrice: number | null;
-  value: string;
-  onChange: (v: string) => void;
+  currentMax: number | null;
+  refPrice: string | null;
+  /** Hasil konversi kurs (titik awal), bukan harga final. */
+  fxConvertedIdr: number | null;
+  fxStatus?: 'ok' | 'stale' | 'missing' | 'no-ref';
+  freshness: { label: string; stale: boolean };
+  value: { min: string; max: string };
+  onChange: (v: { min: string; max: string }) => void;
 }) {
-  // Tampilkan harga yang sudah ada jika user belum mengetik apa pun
-  const display = value || (currentPrice ? formatIdr(currentPrice) : '—');
-  const isFilled = value.trim() !== '' && Number(value) > 0;
+  const hasStored = currentPrice != null && currentPrice > 0;
+  /** Admin sudah menekan nominal untuk mulai mengetik. */
+  const [open, setOpen] = useState(false);
+  const editing = open || value.min !== '' || value.max !== '';
+
+  // Placeholder memakai harga tersimpan supaya admin melihat angka sekarang
+  // sambil mengetik — bukan kolom kosong yang membuatnya ragu.
+  const minPlaceholder = hasStored ? idrDigits(currentPrice) : '—';
+  const maxPlaceholder = currentMax != null && currentMax > 0 ? idrDigits(currentMax) : '';
 
   return (
-    <>
-      {!isFilled && currentPrice != null && currentPrice > 0 ? (
-        <span style={{ fontFamily: 'var(--font-mono)', fontSize: '13px', color: 'var(--text-secondary)' }}>
-          Rp {display}
-        </span>
+    <div className={styles.priceCellInner}>
+      {!editing && hasStored ? (
+        // Nominal yang tersimpan adalah tombol: tanpa ini, harga yang sudah ada
+        // tidak bisa dikoreksi sama sekali dari tabel (input hanya muncul saat
+        // kolomnya masih kosong).
+        <button
+          type="button"
+          className={`${styles.priceValue} ${styles.priceValueButton}`}
+          onClick={() => setOpen(true)}
+          title="Klik untuk mengubah harga"
+        >
+          {formatIdrRange(currentPrice, currentMax)}
+        </button>
       ) : (
-        <input
-          type="text"
-          inputMode="numeric"
-          placeholder="—"
-          value={value}
-          onChange={(e) => onChange(e.target.value.replace(/[^0-9]/g, ''))}
-          style={{
-            width: '120px',
-            padding: '4px 8px',
-            background: 'var(--bg)',
-            border: '1px solid var(--border-strong)',
-            borderRadius: 'var(--radius-sm)',
-            color: isFilled ? 'var(--text-primary)' : 'var(--text-muted)',
-            fontSize: '13px',
-            fontFamily: 'var(--font-mono)',
-          }}
-          title={`Masukkan harga untuk ${deviceId}`}
-        />
+        <div className={styles.priceInputs}>
+          <input
+            type="text"
+            inputMode="numeric"
+            aria-label={`Harga minimum ${deviceId}`}
+            placeholder={minPlaceholder}
+            value={value.min}
+            // `autoFocus` supaya klik nominal langsung menaruh kursor di sini.
+            autoFocus={open}
+            onChange={(e) =>
+              onChange({
+                ...value,
+                min: e.target.value.replace(/[^0-9]/g, ''),
+              })
+            }
+            className={styles.priceInput}
+          />
+          <span aria-hidden="true" className={styles.priceDash}>
+            –
+          </span>
+          <input
+            type="text"
+            inputMode="numeric"
+            aria-label={`Harga maksimum ${deviceId}`}
+            placeholder={maxPlaceholder || 'maks'}
+            value={value.max}
+            onChange={(e) =>
+              onChange({
+                ...value,
+                max: e.target.value.replace(/[^0-9]/g, ''),
+              })
+            }
+            className={styles.priceInput}
+          />
+        </div>
       )}
-    </>
+
+      {(refPrice || hasStored) && (
+        <span className={styles.priceMeta}>
+          {refPrice && <span>Acuan {refPrice}</span>}
+          {hasStored && (
+            <span className={freshness.stale ? styles.priceStale : undefined}>
+              {refPrice ? ' · ' : ''}
+              {freshness.label}
+            </span>
+          )}
+        </span>
+      )}
+
+      {/* Titik awal konversi dari tabel FxRate.
+          Tiga keadaan dibedakan supaya admin tahu harus berbuat apa:
+          `ok` = klik untuk mengisi, `stale` = kurs tua (tunggu fetcher),
+          `missing` = mata uang belum pernah diambil (isi manual). */}
+      {fxStatus === 'ok' && fxConvertedIdr !== null && !hasStored && (
+        <button
+          type="button"
+          className={styles.priceFxHint}
+          title={`Isi dengan hasil konversi kurs hari ini (${refPrice ?? ''})`}
+          onClick={() => onChange({ min: String(fxConvertedIdr), max: '' })}
+        >
+          ≈ {formatIdr(fxConvertedIdr)} <span aria-hidden="true">↵</span>
+        </button>
+      )}
+      {fxStatus === 'stale' && (
+        <span className={styles.priceFxHintStale}>
+          Kurs {refPrice?.split(' ').pop() ?? ''} basi — isi manual
+        </span>
+      )}
+      {fxStatus === 'missing' && refPrice && (
+        <span className={styles.priceFxHintStale}>
+          Kurs {refPrice.split(' ').pop()} belum ada — isi manual
+        </span>
+      )}
+    </div>
   );
 }

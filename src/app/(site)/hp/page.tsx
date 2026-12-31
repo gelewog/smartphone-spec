@@ -7,7 +7,7 @@ import styles from './page.module.css';
 /**
  * Indeks panduan `/hp` (ROADMAP §6.2 + §6.3).
  *
- * Halaman ini bukan facet — ia hub yang menautkan kedelapan facet. Tanpa hub,
+ * Halaman ini bukan facet — ia hub yang menautkan seluruh facet. Tanpa hub,
  * facet hanya bisa ditemukan lewat sitemap dan tautan "terkait" antar facet,
  * yang berarti kedalaman crawl 3 dari beranda dan tidak ada halaman yang
  * mengumpulkan otoritas untuk klaster ini.
@@ -20,13 +20,13 @@ export const revalidate = 3600;
 export const metadata: Metadata = {
   title: 'Panduan HP — Pilih Berdasarkan Kebutuhan',
   description:
-    'Panduan memilih HP berdasarkan kebutuhan: 5G, NFC, RAM 8 GB, storage 256 GB, baterai 6000 mAh, kamera terbaik, gaming, dan layar besar. Daftar perangkat dengan spesifikasi terverifikasi.',
+    'Panduan memilih HP berdasarkan kebutuhan: 5G, NFC, RAM 8 GB, storage 256 GB, baterai 6000 mAh, kamera terbaik, gaming, layar besar, dan rentang harga. Daftar perangkat dengan spesifikasi terverifikasi.',
   alternates: { canonical: absoluteUrl('/hp') },
   openGraph: {
     type: 'website',
     title: 'Panduan HP — SmartSpec',
     description:
-      'Delapan panduan berbasis kebutuhan, masing-masing berisi daftar perangkat dengan spesifikasi terverifikasi.',
+      'Dua belas panduan berbasis kebutuhan, masing-masing berisi daftar perangkat dengan spesifikasi terverifikasi.',
     url: absoluteUrl('/hp'),
   },
 };
@@ -68,7 +68,7 @@ export default async function FacetIndexPage() {
           <p className={styles.lede}>
             Kebanyakan orang tidak mencari &ldquo;HP tipe X&rdquo; — mereka
             mencari HP yang punya NFC, RAM cukup untuk gaming, atau baterai yang
-            tahan seharian. Delapan panduan di bawah ini menyaring database
+            tahan seharian. Dua belas panduan di bawah ini menyaring database
             berdasarkan kriteria yang bisa diperiksa, bukan berdasarkan label
             pemasaran.
           </p>
@@ -99,9 +99,7 @@ export default async function FacetIndexPage() {
             Panduan disusun untuk kebutuhan yang paling sering menyeleksi
             pilihan secara nyata: konektivitas (5G, NFC), kapasitas (RAM,
             storage, baterai), dan penggunaan (kamera, gaming, ukuran layar).
-            Panduan berbasis harga belum dibangun karena kolom harga belum
-            terisi — halaman &ldquo;HP di bawah 3 juta&rdquo; tanpa data harga
-            hanya bisa diisi tebakan.
+            Panduan berbasis harga kini tersedia karena kolom harga sudah terisi — ember harga mengikuti definisi yang sama dengan filter katalog.
           </p>
         </div>
 

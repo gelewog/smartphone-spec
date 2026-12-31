@@ -36,7 +36,7 @@ export default async function BandingPage({
     orderBy: [{ brand: { name: 'asc' } }, { model: 'asc' }],
     // Hanya kolom yang dipakai pemilih; payload RSC tetap ringan saat
     // katalog tumbuh.
-    select: { slug: true, model: true, brand: { select: { name: true } } },
+    select: { slug: true, model: true, canonicalName: true, brand: { select: { name: true } } },
   });
 
   const selected = await prisma.device.findMany({
@@ -71,6 +71,7 @@ export default async function BandingPage({
         slug: d.slug,
         brand: d.brand.name,
         model: d.model,
+        canonicalName: d.canonicalName,
       }))}
       selectedDevices={ordered}
       initialCategories={categories}

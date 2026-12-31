@@ -18,6 +18,8 @@
  * (bukan ditulis ulang) — lihat catatan di ROADMAP §6.2.
  */
 
+import { PRICE_BUCKETS, priceBucketOf, type PriceBucket, type PriceBucketKey } from './price';
+
 /** Field device yang dipakai facet. Sengaja sempit, bukan `Device` penuh. */
 export interface FacetDevice {
   slug: string;
@@ -101,14 +103,142 @@ function byNewest(a: FacetDevice, b: FacetDevice): number {
 }
 
 /**
- * Delapan facet Fase 2.
+ * Konten editorial per ember harga.
  *
- * Rencana awal ROADMAP §6.2 memuat `/hp/harga-di-bawah-3-juta`. Facet itu
- * **tidak dibangun** karena `Device.priceIdr` masih 0 baris terisi — halaman
- * "HP di bawah 3 juta" tanpa harga hanya bisa diisi tebakan, dan itu
- * melanggar aturan yang sama yang membuat §6.1 membatalkan verdict berbasis
- * harga. Penggantinya `/hp/layar-besar`, yang datanya lengkap (21 device).
- * Facet harga masuk daftar begitu Fase 1 mengisi `priceIdr`.
+ * Dipisah dari `PRICE_BUCKETS` karena ambang (angka) dan prosa (kalimat) punya
+ * siklus hidup berbeda: ambang tidak boleh berubah tanpa mengubah filter, tapi
+ * kalimat boleh disunting kapan saja. Yang dijaga tetap satu: `match` tidak
+ * menulis ulang ambang, ia memanggil `priceBucketOf()`.
+ *
+ * Intro tiap ember sengaja ditulis berbeda — empat halaman dengan paragraf
+ * identik adalah duplikasi konten, bukan empat halaman.
+ */
+const PRICE_FACET_CONTENT: Record<
+  PriceBucketKey,
+  {
+    slug: string;
+    title: string;
+    heading: string;
+    description: string;
+    intro: [string, string];
+    range: string;
+    question: string;
+  }
+> = {
+  lt2: {
+    slug: 'harga-di-bawah-2-juta',
+    title: 'HP di Bawah 2 Juta Terbaik 2026 — Daftar & Spesifikasi',
+    heading: 'HP di bawah 2 juta',
+    description:
+      'Daftar HP dengan harga retail di bawah Rp 2.000.000 beserta spesifikasi lengkap: chipset, RAM, baterai, dan kamera. Diperbarui dari data perangkat terverifikasi.',
+    intro: [
+      'Di bawah Rp 2.000.000, setiap ribu rupiah terasa: di rentang ini pabrikan harus memilih antara layar besar, baterai besar, atau chipset yang cukup, dan biasanya satu di antaranya dikorbankan. Yang paling sering dipotong adalah kualitas panel dan kecepatan pengisian — bukan RAM, karena RAM 4 GB sudah murah pada 2025.',
+      'Daftar ini menyaring perangkat yang harganya benar-benar tercatat di bawah ambang tersebut, bukan hasil tebakan dari harga peluncuran. Perangkat tanpa data harga tidak dimasukkan sama sekali: menampilkannya di halaman "di bawah 2 juta" berarti mengklaim sesuatu yang datanya belum ada.',
+    ],
+    range: 'di bawah Rp 2.000.000',
+    question: 'Berapa HP yang harganya di bawah 2 juta?',
+  },
+  '2to4': {
+    slug: 'harga-2-4-juta',
+    title: 'HP Harga Rp 2–4 Juta Terbaik 2026 — Daftar & Spesifikasi',
+    heading: 'HP dengan harga Rp 2–4 juta',
+    description:
+      'Daftar HP dengan harga retail antara Rp 2.000.000 dan Rp 4.000.000. Spesifikasi lengkap termasuk chipset, RAM, kamera, dan baterai — tanpa tebakan harga.',
+    intro: [
+      'Rentang Rp 2–4 juta adalah kelas paling ramai di Indonesia, dan justru karena itu paling membingungkan: dua perangkat dengan harga berselisih Rp 300 ribu bisa berbeda jauh dalam hal chipset dan layar. Selisih harga di rentang ini biasanya dipakai untuk satu hal — panel AMOLED, refresh rate tinggi, atau kamera utama yang lebih besar — bukan untuk semuanya sekaligus.',
+      'Karena itu daftar ini menampilkan chipset dan kapasitas baterai di setiap kartu. Di rentang ini, chipset yang tepat lebih menentukan pengalaman jangka panjang daripada angka RAM; chipset hemat daya dengan baterai 5.000 mAh sering mengalahkan chipset kencang dengan baterai yang sama.',
+    ],
+    range: 'antara Rp 2.000.000 dan Rp 4.000.000',
+    question: 'Berapa HP yang harganya Rp 2–4 juta?',
+  },
+  '4to7': {
+    slug: 'harga-4-7-juta',
+    title: 'HP Harga Rp 4–7 Juta Terbaik 2026 — Daftar & Spesifikasi',
+    heading: 'HP dengan harga Rp 4–7 juta',
+    description:
+      'Daftar HP dengan harga retail antara Rp 4.000.000 dan Rp 7.000.000. Spesifikasi lengkap termasuk chipset, RAM, kamera, dan baterai.',
+    intro: [
+      'Di atas Rp 4 juta, pembeli berhak menuntut lebih dari sekadar "jalan lancar". Kelas ini sudah menyentuh layar AMOLED 120 Hz, pengisian 67W ke atas, dan kamera utama yang benar-benar memakai sensor besar — fitur yang setahun sebelumnya hanya ada di perangkat dua kali lebih mahal. Yang perlu diwaspadai justru sebaliknya: ada perangkat di rentang ini yang hanya menaikkan harga tanpa menaikkan apa pun.',
+      'Halaman ini memisahkan keduanya dengan menampilkan spesifikasi apa adanya. Perhatikan chipset, ukuran layar, dan konfigurasi kamera — bukan nama seri. Perangkat dengan harga Rp 6,9 juta dan perangkat Rp 4,1 juta bisa punya spesifikasi inti yang hampir identik.',
+    ],
+    range: 'antara Rp 4.000.000 dan Rp 7.000.000',
+    question: 'Berapa HP yang harganya Rp 4–7 juta?',
+  },
+  gt7: {
+    slug: 'harga-di-atas-7-juta',
+    title: 'HP Harga di Atas 7 Juta Terbaik 2026 — Daftar & Spesifikasi',
+    heading: 'HP dengan harga di atas 7 juta',
+    description:
+      'Daftar HP dengan harga retail di atas Rp 7.000.000 — kelas flagship dan upper mid-range. Spesifikasi lengkap termasuk chipset, layar, kamera, dan baterai.',
+    intro: [
+      'Di atas Rp 7 juta, harga berhenti menjadi pertanyaan "apakah cukup" dan mulai menjadi pertanyaan "apakah sepadan". Perangkat di kelas ini hampir selalu punya chipset flagship, layar beresolusi tinggi, dan kamera dengan beberapa lensa sekaligus — jadi yang membedakan bukan daftar fiturnya, melainkan seberapa baik semuanya bekerja bersama.',
+      'Daftar ini diurutkan dari yang terbaru dan memuat perangkat flagship maupun upper mid-range yang harganya melewati ambang. Harga yang tercatat adalah harga retail resmi saat data masuk, bukan harga pasar terkini; ia bergerak cepat di kelas ini, jadi perlakukan angka di kartu sebagai titik awal, bukan penawaran.',
+    ],
+    range: 'di atas Rp 7.000.000',
+    question: 'Berapa HP yang harganya di atas 7 juta?',
+  },
+};
+
+/**
+ * Empat facet harga, di-*generate* dari `PRICE_BUCKETS`.
+ *
+ * Satu definisi ember: `match` memanggil `priceBucketOf()` dari `price.ts`,
+ * fungsi yang sama yang dipakai filter katalog untuk menandai pilihan aktif.
+ * Menulis ulang `price >= 2000000 && price < 4000000` di sini akan membuat
+ * halaman "Rp 2–4 juta" dan filter `/katalog?price=2to4` bisa memuat perangkat
+ * yang berbeda setelah salah satu ambang diubah.
+ *
+ * `priceBucketOf` mengembalikan `null` untuk harga `null`/0 — jadi perangkat
+ * tanpa harga tidak akan pernah lolos, dan tidak perlu dicek terpisah.
+ */
+function priceFacet(bucket: PriceBucket): FacetDef {
+  const content = PRICE_FACET_CONTENT[bucket.key];
+
+  return {
+    slug: content.slug,
+    title: content.title,
+    heading: content.heading,
+    description: content.description,
+    intro: [...content.intro],
+    criteria: [
+      `Harga retail ${content.range} — ambang yang sama dengan filter harga di halaman katalog.`,
+      'Harga harus tercatat (bukan nol dan bukan kosong); perangkat tanpa harga tidak masuk daftar.',
+      'Status `published` — perangkat arsip dan varian duplikat tidak ikut dihitung.',
+    ],
+    faq: [
+      {
+        question: content.question,
+        answer: (ctx) =>
+          `${ctx.count} dari ${ctx.totalPublished} perangkat published harganya ${content.range}. Perangkat yang belum punya data harga tidak dihitung, jadi angka ini bukan perkiraan.`,
+      },
+      {
+        question: 'Apakah harga di daftar ini harga pasar terkini?',
+        answer: () =>
+          'Bukan. Yang tercatat adalah harga retail resmi saat data perangkat masuk, dan harga pasar bisa bergerak lebih cepat — terutama menjelang peluncuran seri berikutnya. Gunakan daftar ini untuk menyaring kandidat, lalu periksa harga toko sebelum membeli.',
+      },
+      {
+        question: 'Apakah HP di rentang harga ini punya 5G?',
+        answer: (ctx) => {
+          const with5g = ctx.devices.filter((d) => d.has5g).length;
+          return `Tidak semuanya. Dari ${ctx.count} perangkat di daftar ini, ${with5g} punya 5G. Rentang harga tidak menjamin konektivitas — periksa chipset, RAM, dan baterai di tiap kartu karena perbedaannya bisa lebar di rentang yang sama.`;
+        },
+      },
+    ],
+    match: (d) => priceBucketOf(d.priceIdr) === bucket.key,
+    sort: (a, b) => (a.priceIdr ?? 0) - (b.priceIdr ?? 0) || byNewest(a, b),
+    related: ['ram-8gb', 'storage-256gb', 'kamera-terbaik'],
+  };
+}
+
+/**
+ * Semua facet Fase 2 + facet harga (Task 6).
+ *
+ * Rencana awal ROADMAP §6.2 memuat `/hp/harga-di-bawah-3-juta` dan sempat
+ * **tidak dibangun** karena `Device.priceIdr` masih kosong — halaman harga
+ * tanpa data harga hanya bisa diisi tebakan. Sekarang harga terisi (Fase 1),
+ * facet harga masuk lagi, tapi ambangnya mengikuti `PRICE_BUCKETS` di
+ * `price.ts` — bukan angka 3 juta yang ditulis tangan — supaya ember facet
+ * dan filter katalog selalu sama.
  */
 export const FACETS: FacetDef[] = [
   {
@@ -411,7 +541,18 @@ export const FACETS: FacetDef[] = [
     sort: (a, b) => (b.displaySize ?? 0) - (a.displaySize ?? 0) || byNewest(a, b),
     related: ['gaming', 'baterai-6000mah', 'kamera-terbaik'],
   },
+  // Empat facet harga — di-generate dari PRICE_BUCKETS, bukan ditulis tangan.
+  ...PRICE_BUCKETS.map(priceFacet),
 ];
+
+/**
+ * Slug facet harga per ember — dipakai test untuk memastikan tiap ember
+ * `PRICE_BUCKETS` benar-benar punya halaman, dan tidak ada ember yang hilang
+ * diam-diam saat `PRICE_BUCKETS` diubah.
+ */
+export const PRICE_FACET_SLUGS = Object.fromEntries(
+  PRICE_BUCKETS.map((b) => [b.key, PRICE_FACET_CONTENT[b.key].slug]),
+) as Record<PriceBucketKey, string>;
 
 /** Semua slug facet, urut sesuai registry — dipakai `generateStaticParams`. */
 export const FACET_SLUGS = FACETS.map((f) => f.slug);

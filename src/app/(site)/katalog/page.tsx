@@ -23,6 +23,17 @@ import {
 import type { Prisma } from '@prisma/client';
 import { absoluteUrl } from '@/lib/site-url';
 import { buildFuzzyWhere, fuzzySlugQuery } from '@/lib/fuzzy-search';
+import { buildSpecFilter, withVariantMatch, FILTER_OPTION_VISIBILITY } from '@/lib/katalog-filter';
+import { deviceFullName, deviceModelName, deviceSkuLabel } from '@/lib/device-name';
+import {
+  PRICE_BUCKETS,
+  formatIdrRange,
+  isPriceBucketKey,
+  priceBucketLabel,
+  priceBucketWhere,
+  priceFreshness,
+} from '@/lib/price';
+import { resolvePublicPrice } from '@/lib/market-price';
 
 /**
  * Batas jumlah slug yang diambil dari pencarian trigram di katalog.
@@ -43,7 +54,15 @@ const SORTS: { value: string; label: string }[] = [
   { value: 'newest', label: 'Terbaru' },
   { value: 'oldest', label: 'Terlama' },
   { value: 'name_asc', label: 'Nama (A–Z)' },
+  { value: 'termurah', label: 'Harga terendah' },
+  { value: 'termahal', label: 'Harga tertinggi' },
 ];
+
+/**
+ * Sort berbasis harga butuh `nulls: 'last'` eksplisit di `orderBy` (lihat
+ * `<CatalogPage/>`): SQL menaruh NULL paling awal pada `asc`, sehingga tanpa
+ * itu "harga terendah" akan dipenuhi perangkat yang harganya belum diketahui.
+ */
 
 // Opsi RAM/storage diturunkan dari data nyata di database (lihat `ramOptions`
 // dan `storageOptions` di komponen), supaya filter tidak pernah menawarkan
@@ -62,6 +81,8 @@ interface SearchParams {
   batteryMin?: string;
   has5g?: string;
   hasNfc?: string;
+  /** Ember harga: `lt2` | `2to4` | `4to7` | `gt7`. */
+  price?: string;
 }
 
 function boolParam(raw: string | string[] | undefined): boolean {
@@ -152,6 +173,13 @@ function activeChips(sp: SearchParams, brandName: string) {
       href: buildQuery(sp, 1, { status: '' }),
     });
   }
+  if (isPriceBucketKey(sp.price)) {
+    chips.push({
+      key: 'price',
+      label: `Harga ${priceBucketLabel(sp.price)}`,
+      href: buildQuery(sp, 1, { price: '' }),
+    });
+  }
   return chips;
 }
 
@@ -198,6 +226,7 @@ export default async function CatalogPage({
   const batteryMin = intParam(sp.batteryMin);
   const has5g = boolParam(sp.has5g);
   const hasNfc = boolParam(sp.hasNfc);
+  const priceBucket = isPriceBucketKey(sp.price) ? sp.price : null;
 
   // Hanya perangkat published yang boleh muncul di katalog. Filter ini masuk
   // ke `where` dasar sehingga otomatis berlaku untuk count, paginasi, dan
@@ -231,33 +260,51 @@ export default async function CatalogPage({
   if (status && statusVariants.includes(status as (typeof statusVariants)[number])) {
     where.status = status;
   }
-
-  // RAM / Storage (exact)
-  if (ram != null) where.ram = ram;
-  if (storage != null) where.storage = storage;
-
-  // Layar (inci)
-  if (screenMin != null || screenMax != null) {
-    where.displaySize = {};
-    if (screenMin != null) where.displaySize.gte = screenMin;
-    if (screenMax != null) where.displaySize.lte = screenMax;
+  /*
+   * Filter ember harga menyaring kolom `priceIdr` milik baris induk.
+   * Sengaja TIDAK lewat `withVariantMatch`: harga yang kita tampilkan di kartu
+   * adalah harga baris published ini, jadi menyaring berdasarkan harga varian
+   * draft akan menampilkan kartu yang harganya di luar ember yang dipilih.
+   */
+  if (priceBucket) {
+    const priceWhere = priceBucketWhere(priceBucket);
+    if (priceWhere) where.priceIdr = priceWhere;
   }
 
-  // Baterai (mAh)
-  if (batteryMin != null) where.batteryCapacity = { gte: batteryMin };
-
-  // Checkbox 5G / NFC
-  if (has5g) where.has5g = true;
-  if (hasNfc) where.nfc = true;
+  /*
+   * Filter spesifikasi harus mencocokkan VARIAN juga, bukan hanya baris induk.
+   * Penjelasan lengkap + alasan bentuk `OR` ada di `@/lib/katalog-filter`.
+   */
+  const specFilter = buildSpecFilter({
+    ram,
+    storage,
+    screenMin,
+    screenMax,
+    batteryMin,
+    has5g,
+    hasNfc,
+  });
 
   const orderBy: Prisma.DeviceOrderByWithRelationInput =
     sort === 'oldest'
       ? { year: 'asc' }
       : sort === 'name_asc'
         ? { model: 'asc' }
-        : { year: 'desc' };
+        : sort === 'termurah'
+          ? // `nulls: 'last'` wajib: SQL menaruh NULL paling awal pada `asc`,
+            // sehingga "harga terendah" akan dipenuhi perangkat yang harganya
+            // belum diketahui. Tanpa ini, seluruh halaman pertama sort termurah
+            // berisi perangkat tanpa harga.
+            { priceIdr: { sort: 'asc', nulls: 'last' } }
+          : sort === 'termahal'
+            ? { priceIdr: { sort: 'desc', nulls: 'last' } }
+            : { year: 'desc' };
 
-  const total = await prisma.device.count({ where });
+  // Filter spesifikasi dipasang setelah semua filter lain supaya predikat
+  // varian tidak menimpa `where.AND` hasil pencarian fuzzy.
+  const listWhere = withVariantMatch(where, specFilter);
+
+  const total = await prisma.device.count({ where: listWhere });
   const totalPages = Math.max(1, Math.ceil(total / PER_PAGE));
   const page = clampPage(sp.page, totalPages);
 
@@ -267,22 +314,28 @@ export default async function CatalogPage({
       orderBy: { name: 'asc' },
     }),
     prisma.device.findMany({
-      where,
+      where: listWhere,
       orderBy: [orderBy, { model: 'asc' }],
-      include: { brand: true },
+      // `variants` = baris `draft` yang digabung ke perangkat ini (wilayah ×
+      // storage). Satu kartu perangkat mewakili seluruh variannya, jadi angka
+      // ini yang diberitahukan di kartu — bukan deretan kartu berjudul sama.
+      include: {
+        brand: true,
+        variants: { select: { storage: true }, orderBy: { storage: 'asc' } },
+      },
       skip: (page - 1) * PER_PAGE,
       take: PER_PAGE,
     }),
     // Nilai filter diambil dari data nyata agar tidak ada opsi yang mustahil.
-    // Dibatasi ke device published supaya dropdown tidak menawarkan RAM yang
-    // hanya dimiliki perangkat arsip.
+    // `draft` ikut dihitung karena varian (wilayah × storage) tersimpan sebagai
+    // draft — tanpa itu dropdown tidak menawarkan 128 GB walau perangkatnya ada.
     prisma.device.groupBy({
       by: ['ram'],
-      where: { visibility: 'published', ram: { not: null } },
+      where: { visibility: FILTER_OPTION_VISIBILITY, ram: { not: null } },
     }),
     prisma.device.groupBy({
       by: ['storage'],
-      where: { visibility: 'published', storage: { not: null } },
+      where: { visibility: FILTER_OPTION_VISIBILITY, storage: { not: null } },
     }),
   ]);
 
@@ -316,7 +369,11 @@ export default async function CatalogPage({
       '@type': 'ListItem',
       position: (page - 1) * PER_PAGE + index + 1,
       url: absoluteUrl(`/perangkat/${device.slug}`),
-      name: `${device.brand.name} ${device.model}`,
+      name: deviceFullName({
+        brandName: device.brand.name,
+        model: device.model,
+        canonicalName: device.canonicalName,
+      }),
     })),
   };
   const first = total === 0 ? 0 : (page - 1) * PER_PAGE + 1;
@@ -547,6 +604,26 @@ export default async function CatalogPage({
               </div>
 
               <div className={`${styles.group} ${styles.spanFull}`}>
+                <label htmlFor="price" className={styles.groupLabel}>
+                  <InfoIcon size={13} className={styles.filterIcon} />
+                  Harga
+                </label>
+                <select
+                  id="price"
+                  name="price"
+                  defaultValue={priceBucket ?? ''}
+                  className={styles.select}
+                >
+                  <option value="">Semua harga</option>
+                  {PRICE_BUCKETS.map((b) => (
+                    <option key={b.key} value={b.key}>
+                      {b.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className={`${styles.group} ${styles.spanFull}`}>
                 <button type="submit" className={styles.applyBtn}>
                   Terapkan filter
                 </button>
@@ -614,7 +691,11 @@ export default async function CatalogPage({
                           // eslint-disable-next-line @next/next/no-img-element
                           <img
                             src={d.imageUrl}
-                            alt={`${d.brand.name} ${d.model}`}
+                            alt={deviceFullName({
+                              brandName: d.brand.name,
+                              model: d.model,
+                              canonicalName: d.canonicalName,
+                            })}
                             width={280}
                             height={210}
                             loading="lazy"
@@ -631,7 +712,54 @@ export default async function CatalogPage({
 
                       <div className={styles.cardBody}>
                         <span className={styles.cardBrand}>{d.brand.name}</span>
-                        <h2 className={styles.cardModel}>{d.model}</h2>
+                        <h2 className={styles.cardModel}>
+                          {deviceModelName({
+                            brandName: d.brand.name,
+                            model: d.model,
+                            canonicalName: d.canonicalName,
+                          })}
+                        </h2>
+                        {(() => {
+                          const sku = deviceSkuLabel({
+                            model: d.model,
+                            variantNames: d.variantNames,
+                            storage: d.storage,
+                          });
+                          // Varian `draft` yang digabung ke kartu ini. Bila ada,
+                          // kartu mewakili seluruh varian → tampilkan jumlahnya
+                          // (bukan label satu SKU, yang hanya berlaku untuk satu
+                          // varian dan justru menyesatkan di halaman induk).
+                          const variantTotal = d.variants.length;
+                          const storageSet = [
+                            ...new Set(
+                              [...d.variants.map((v) => v.storage), d.storage].filter(
+                                (s): s is number => s != null,
+                              ),
+                            ),
+                          ].sort((a, b) => a - b);
+                          const storageRange =
+                            storageSet.length > 1
+                              ? `${formatStorage(storageSet[0])} – ${formatStorage(
+                                  storageSet[storageSet.length - 1],
+                                )}`
+                              : null;
+
+                          if (variantTotal === 0 && !sku) return null;
+                          return (
+                            <p className={styles.cardSku}>
+                              {variantTotal > 0 ? (
+                                <span className={styles.cardVariantCount}>
+                                  {variantTotal + 1} varian
+                                  {storageRange ? ` · ${storageRange}` : ''}
+                                </span>
+                              ) : (
+                                sku && (
+                                  <span className={styles.cardSkuLabel}>{sku}</span>
+                                )
+                              )}
+                            </p>
+                          );
+                        })()}
 
                         <ul className={styles.miniSpecs}>
                           <li>
@@ -659,6 +787,43 @@ export default async function CatalogPage({
                           {d.nfc && <span className={styles.flag}>NFC</span>}
                           <span className={styles.year}>{d.year}</span>
                         </div>
+
+                        {/*
+                          Badge harga hanya muncul kalau harga Rupiahnya ADA.
+                          Perangkat tanpa harga tidak ditampilkan "Rp 0" atau
+                          "hubungi kami" — kartu cukup tidak punya baris harga.
+                        */}
+                        {(() => {
+                          // Prioritas sama dengan halaman detail: harga manual
+                          // admin dulu, baru estimasi pasar (lihat
+                          // `resolvePublicPrice`).
+                          const resolved = resolvePublicPrice(d);
+                          const priceText = resolved
+                            ? formatIdrRange(resolved.amount, resolved.max)
+                            : null;
+                          if (!priceText) return null;
+                          const fresh = priceFreshness(resolved?.updatedAt ?? null);
+                          return (
+                            <p className={styles.cardPrice}>
+                              <span className={styles.cardPriceValue}>
+                                {priceText}
+                              </span>
+                              <span
+                                className={
+                                  fresh.stale
+                                    ? styles.cardPriceStale
+                                    : styles.cardPriceFresh
+                                }
+                              >
+                                {resolved?.isEstimate
+                                  ? 'estimasi pasar'
+                                  : fresh.stale
+                                    ? 'harga perlu dicek'
+                                    : fresh.label.replace('Diperbarui ', '')}
+                              </span>
+                            </p>
+                          );
+                        })()}
                       </div>
                     </Link>
                   </article>

@@ -323,3 +323,69 @@ describe('F2 — tiga bug canonical yang ditemukan dari data nyata PhoneDB', () 
     }
   });
 });
+
+describe('Regresi data nyata: satu produk tidak boleh pecah jadi beberapa canonical', () => {
+  /**
+   * Kenapa blok ini ada.
+   *
+   * `group_variants.ts --dry-run` melaporkan "Grup varian: 9, baris akan
+   * diubah: 0" padahal 17 baris published sebenarnya hanya ~11 model. Penyebab
+   * yang ditemukan lewat probe langsung ke DB:
+   *
+   *   1. Kata edisi yang tidak dikenal (`Diamond`, `Customized`, `Satellite`)
+   *      tidak ikut dibuang oleh `EDITION_INTENSIFIERS`, sehingga
+   *      "Mi 15 5G Diamond" dan "Mi Mix Flip 2 5G Customized" lolos sebagai
+   *      nama produk.
+   *   2. Kode pabrik Samsung (`SM-F966B/DS`, `SM-F9660`, `SM-F966U`) menempel
+   *      di AWAL judul, bukan di ekor — seluruh aturan pemangkasan hanya
+   *      memindai ekor, jadi tiga SKU yang sama menghasilkan tiga nama.
+   *   3. Penanda carrier `UW` (varian AS) tertinggal di ekor.
+   *
+   * Akibatnya setiap SKU membentuk grup varian berisi satu baris, menjadi
+   * induk, lalu `published` dengan URL sendiri — duplikat yang justru ingin
+   * dicegah §12A. Test ini mengunci hasil yang benar.
+   */
+  it('kata edisi (Diamond/Customized) tidak masuk canonical', () => {
+    expect(
+      parseCanonical(
+        'Xiaomi',
+        'Mi 15 5G Diamond Limited Edition Dual SIM TD-LTE CN 1TB 24129PN74C (Xiaomi Dada)',
+      ).canonical,
+    ).toBe('Mi 15 5G');
+
+    expect(
+      parseCanonical(
+        'Xiaomi',
+        'Mi Mix Flip 2 5G Customized Edition Dual SIM TD-LTE CN 256GB 2505APX7BC (Xiaomi Bixi)',
+      ).canonical,
+    ).toBe('Mi Mix Flip 2 5G');
+  });
+
+  it('"Dual Satellite Edition" tidak menyisakan "Dual Satellite"', () => {
+    expect(
+      parseCanonical(
+        'Xiaomi',
+        'Mi 15 Ultra 5G Dual Satellite Edition Dual SIM TD-LTE CN 1TB 25010PN30C (Xiaomi Xuanyuan)',
+      ).canonical,
+    ).toBe('Mi 15 Ultra 5G');
+  });
+
+  it('kode pabrik Samsung di AWAL nama dibuang', () => {
+    const expected = 'Galaxy Z Fold7 5G';
+    for (const model of [
+      'Samsung SM-F9660 Galaxy Z Fold7 5G Dual SIM TD-LTE CN HK TW 256GB (Samsung Q7)',
+      'Samsung SM-F966B/DS Galaxy Z Fold7 5G Global Dual SIM TD-LTE 256GB (Samsung Q7)',
+      'Samsung SM-F966U Galaxy Z Fold7 5G UW Dual SIM TD-LTE US 256GB / SM-F966A (Samsung Q7)',
+    ]) {
+      expect(parseCanonical('Samsung', model).canonical).toBe(expected);
+    }
+  });
+
+  it('nama produk nyata tidak ikut terpotong oleh aturan baru', () => {
+    // Pengaman terhadap over-strip: kata-kata ini BUKAN kode pabrik/edisi.
+    expect(parseCanonical('HTC', 'HTC Touch Diamond').canonical).toBe('Touch Diamond');
+    expect(parseCanonical('Nothing', 'Phone (2)').canonical).toBe('Phone (2)');
+    expect(parseCanonical('Apple', 'iPhone 16 Pro Max').canonical).toBe('iPhone 16 Pro Max');
+    expect(parseCanonical('Samsung', 'Galaxy S24 Ultra').canonical).toBe('Galaxy S24 Ultra');
+  });
+});

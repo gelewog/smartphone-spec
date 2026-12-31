@@ -4,6 +4,9 @@ import {
   buildFuzzyWhere,
   escapeLike,
   fuzzyTokens,
+  fuzzySearchQuery,
+  fuzzySlugQuery,
+  WORD_SIMILARITY_THRESHOLD,
 } from '@/lib/fuzzy-search';
 
 /**
@@ -16,6 +19,24 @@ import {
  * apa pun (>= 2 huruf) mengembalikan 8 device acak. Halamannya tetap tampak
  * wajar, jadi tidak ada yang curiga. Yang menangkapnya hanya test seperti ini.
  */
+
+describe.each([
+  ['autocomplete', fuzzySearchQuery],
+  ['katalog', fuzzySlugQuery],
+])('query %s', (_name, buildQuery) => {
+  it('memakai word_similarity untuk galxy pada filter dan peringkat', () => {
+    const query = buildQuery('galxy', 8);
+    expect(query.text.split('word_similarity(')).toHaveLength(7);
+    for (const field of ['d.model', "COALESCE(d.canonical_name, '')", 'b.name']) {
+      expect(query.text.split(`, ${field})`).length).toBeGreaterThanOrEqual(3);
+    }
+    expect(query.text).toContain('similarity(d.model,');
+    expect(query.text).toContain('ILIKE');
+    expect(query.text).not.toContain('galxy');
+    expect(query.values).toContain('galxy');
+    expect(query.values).toContain(WORD_SIMILARITY_THRESHOLD);
+  });
+});
 
 /** Ambil semua nilai primitif dari sebuah pohon where, untuk inspeksi. */
 function collectLeaves(node: unknown, out: unknown[] = []): unknown[] {
