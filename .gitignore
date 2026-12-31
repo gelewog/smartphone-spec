@@ -71,3 +71,6 @@ __pycache__/
 
 # dump backup data scraping
 /scripts/qa/phonedb_data.*.json
+
+# CSV snapshot hasil backfill (regenerable dari DB)
+/scripts/qa/group_variants_*.csv
