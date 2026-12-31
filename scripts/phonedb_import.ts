@@ -24,7 +24,9 @@ import 'dotenv/config';
 import { readFileSync, existsSync, copyFileSync } from 'node:fs';
 import path from 'node:path';
 import { PrismaClient } from '@prisma/client';
-import { mapDevice } from '../src/lib/phonedb';
+import { mapDevice, type DevicePrice } from '../src/lib/phonedb';
+import { parseCanonical } from '../src/lib/canonical-name';
+import { syncVariantGroup } from '../src/lib/variant-apply';
 import { slugify } from '../src/lib/utils';
 
 const PROJECT = path.resolve(__dirname, '..');
@@ -43,9 +45,16 @@ interface ScrapedRecord {
   brand?: string;
   model?: string;
   specs?: Record<string, string>;
+  features?: string[];
   gallery_files?: string[];
   image_file?: string;
   gallery_count?: number;
+  /**
+   * Harga + mata uang asli seperti tercantum di halaman sumber.
+   * Bentuk: { amount, currency, raw } — lihat parse_price() di phonedb_scrape.py.
+   * `null`/absen = perangkat tidak mencantumkan harga (umum untuk model lama).
+   */
+  price?: { amount: number; currency?: string; raw?: string } | null;
 }
 
 type Outcome = 'created' | 'updated' | 'images-only' | 'unchanged' | 'failed';
@@ -122,6 +131,20 @@ async function importRecord(rec: ScrapedRecord): Promise<Outcome> {
   const phonedbId = typeof rec.phonedb_id === 'number' ? rec.phonedb_id : null;
   const images = toPublicImages(rec, !DRY_RUN);
 
+  // Harga dari halaman sumber: angka + MATA UANG ASLI (lihat parse_price()).
+  // Tidak pernah dikonversi ke Rupiah di sini, dan tidak pernah mengisi
+  // `priceIdr` — kolom itu milik harga pasar yang diverifikasi manusia.
+  // Yang disimpan hanya fakta yang benar-benar tercantum di sumber, di kolom
+  // `releasePrice*`.
+  const price: DevicePrice | null =
+    rec.price && typeof rec.price.amount === 'number' && rec.price.amount > 0
+      ? {
+          amount: rec.price.amount,
+          currency: rec.price.currency ?? '',
+          raw: rec.price.raw ?? String(rec.price.amount),
+        }
+      : null;
+
   // Pemetaan memakai fungsi yang sama dengan impor lewat admin.
   const mapped = mapDevice(
     {
@@ -133,7 +156,33 @@ async function importRecord(rec: ScrapedRecord): Promise<Outcome> {
     specs,
     null,
     [],
+    price,
+    Array.isArray(rec.features) ? rec.features : [],
   );
+
+  // Nama kanonik: buang ekor spesifikasi (Dual SIM / TD-LTE / 128GB / kode
+  // pabrik / nama kode). Tanpa ini kolom canonical_name selalu null untuk
+  // jalur impor massal, dan judul panjang hasil scrape masuk apa adanya.
+  const { canonical: canonicalName, variants: variantNames } = parseCanonical(
+    brandName,
+    mapped.model || modelName,
+  );
+
+  // Kolom harga acuan hanya ikut ditulis bila sumber mencantumkan harga.
+  //
+  // Semua mata uang (termasuk IDR) diperlakukan sama: angka sumber disimpan
+  // apa adanya di `releasePrice*`, dan `priceIdr` dibiarkan kosong sampai ada
+  // harga pasar yang diverifikasi. RRP resmi di situs sumber ≠ harga pasar
+  // yang boleh diklaim ke pembaca.
+  const priceData = price
+    ? {
+        releasePriceAmount: price.amount,
+        releasePriceCurrency: price.currency || null,
+        releasePriceRaw: price.raw || null,
+        releasePriceSource: 'phonedb',
+        releasePriceAt: new Date(),
+      }
+    : null;
 
   const slugBase = deviceSlugFor(brandName, modelName, phonedbId ?? 0);
 
@@ -159,6 +208,19 @@ async function importRecord(rec: ScrapedRecord): Promise<Outcome> {
       data.images = images;
     }
     if (!existing.phonedbId && phonedbId) data.phonedbId = phonedbId;
+
+    // Nama kanonik selalu dihitung ulang: murni turunan dari model + merek,
+    // jadi aman ditulis ulang dan menyembuhkan baris lama yang masih null.
+    if (canonicalName) data.canonicalName = canonicalName;
+    if (variantNames.length > 0) data.variantNames = variantNames;
+
+    // Harga acuan hanya ditimpa bila sumber mencantumkan harga pada run ini.
+    // Perangkat lama tanpa harga di sumber TIDAK menghapus harga rilis yang
+    // sudah tersimpan. `priceIdr` (harga pasar/manual) tidak pernah disentuh
+    // scrape — kolom itu hanya diisi manusia lewat admin.
+    if (priceData) {
+      Object.assign(data, priceData);
+    }
 
     if (FORCE_SPECS) {
       Object.assign(data, {
@@ -191,9 +253,15 @@ async function importRecord(rec: ScrapedRecord): Promise<Outcome> {
       });
     }
 
-    if (Object.keys(data).length === 0) return 'unchanged';
+    if (Object.keys(data).length === 0) {
+      // Tidak ada kolom yang berubah. Grup varian TETAP disinkronkan: baris ini
+      // mungkin baru saja menjadi anggota grup setelah perangkat lain diimpor.
+      await syncVariantGroup(prisma, existing.id).catch(() => {});
+      return 'unchanged';
+    }
     if (!DRY_RUN) {
       await prisma.device.update({ where: { id: existing.id }, data });
+      await syncVariantGroup(prisma, existing.id).catch(() => {});
     }
     // Hanya gambar yang berubah -> bedakan dari update penuh di laporan.
     const onlyImages =
@@ -243,8 +311,30 @@ async function importRecord(rec: ScrapedRecord): Promise<Outcome> {
         waterResistance: mapped.waterResistance,
         dimensions: mapped.dimensions,
         weight: mapped.weight,
+        canonicalName: canonicalName || null,
+        variantNames: variantNames.length > 0 ? variantNames : undefined,
+        // Perangkat baru tanpa harga di sumber -> kolom harga acuan null, bukan 0.
+        // priceIdr sengaja null: harga pasar hanya diisi manusia setelah verifikasi.
+        releasePriceAmount: price?.amount ?? null,
+        releasePriceCurrency: price?.currency || null,
+        releasePriceRaw: price?.raw ?? null,
+        releasePriceSource: price ? 'phonedb' : null,
+        releasePriceAt: price ? new Date() : null,
+        priceIdr: null,
+        priceMaxIdr: null,
+        priceSource: null,
+        priceUpdatedAt: null,
       },
     });
+    // Perangkat baru bisa langsung tergabung ke grup varian (mis. SKU wilayah
+    // lain dengan nama kanonik sama sudah ada sebelumnya).
+    if (phonedbId) {
+      const created = await prisma.device.findUnique({
+        where: { phonedbId },
+        select: { id: true },
+      });
+      if (created) await syncVariantGroup(prisma, created.id).catch(() => {});
+    }
   }
   return 'created';
 }

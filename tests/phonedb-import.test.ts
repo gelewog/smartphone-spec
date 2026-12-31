@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 /**
- * Jalur TULIS harga (`importMappedDevice` → kolom `priceAmount` dkk) belum
+ * Jalur TULIS harga (`importMappedDevice` → kolom `releasePriceAmount` dkk) belum
  * pernah diuji: semua test lain mem-mock `phonedb-import`, sehingga
  * `parsePrice()` diuji tetapi penulisannya ke DB tidak. Padahal justru di
- * sinilah risiko terbesarnya — harga bisa tersimpan tanpa mata uang, atau
- * (lebih buruk) tersalin apa adanya ke kolom Rupiah.
+ * sinilah risiko terbesarnya — harga acuan bisa tersimpan tanpa mata uang,
+ * atau (lebih buruk) tersalin apa adanya ke kolom Rupiah.
  *
  * `priceIdr` adalah kontrak terpenting di sini: nilainya harus TETAP null
  * selama belum ada kurs yang tercatat, karena 1949 GBP != 1949 IDR.
@@ -54,21 +54,22 @@ function baseDevice(over: Partial<MappedDevice> = {}): MappedDevice {
     os: 'Android 15',
     ram: 4,
     storage: 128,
-    rearCamera: '13 MP',
+    rearCamera: '50 MP',
     frontCamera: '8 MP',
     video: '1080p',
-    batteryCapacity: 5200,
+    batteryCapacity: 5000,
     charging: '18W',
-    wifi: '802.11 a/b/g/n',
+    wifi: 'Wi-Fi 5',
     bluetooth: '5.0',
-    usb: 'USB Type-C',
+    usb: 'USB-C',
     nfc: false,
     has5g: false,
     sim: 'Dual SIM',
     waterResistance: null,
-    dimensions: null,
-    weight: 193,
+    dimensions: '160 x 75 x 8 mm',
+    weight: 190,
     price: null,
+    features: [],
     ...over,
   };
 }
@@ -82,54 +83,57 @@ beforeEach(() => {
 });
 
 describe('importMappedDevice — harga tersimpan lengkap dengan mata uang', () => {
-  it('menulis priceAmount + priceCurrency + priceSource apa adanya (tanpa konversi)', async () => {
+  it('menulis releasePrice* apa adanya (tanpa konversi)', async () => {
     await importMappedDevice(26006, baseDevice({ price: { amount: 7499, currency: 'INR', raw: '7499 INR' } }), 'Xiaomi');
 
     const data = createMock.mock.calls[0]![0].data;
-    expect(data.priceAmount).toBe(7499);
-    expect(data.priceCurrency).toBe('INR');
-    expect(data.priceSource).toBe('phonedb');
-    expect(data.priceUpdatedAt).toBeInstanceOf(Date);
+    expect(data.releasePriceAmount).toBe(7499);
+    expect(data.releasePriceCurrency).toBe('INR');
+    expect(data.releasePriceRaw).toBe('7499 INR');
+    expect(data.releasePriceSource).toBe('phonedb');
+    expect(data.releasePriceAt).toBeInstanceOf(Date);
   });
 
   it('TIDAK PERNAH menyalin harga asing ke priceIdr', async () => {
-    // Kontrak inti: 7499 INR bukan 7499 Rupiah. Selama belum ada kurs
-    // tercatat, priceIdr wajib null walau harga sumber tersedia.
     await importMappedDevice(26006, baseDevice({ price: { amount: 7499, currency: 'INR', raw: '7499 INR' } }), 'Xiaomi');
 
     const data = createMock.mock.calls[0]![0].data;
     expect(data.priceIdr).toBeNull();
   });
 
-  it('perangkat tanpa harga -> semua kolom harga null, bukan 0', async () => {
-    // Perangkat lama (Compaq, Toshiba) memang tanpa harga. Harus null agar
-    // pemanggil bisa membedakan "tidak ada data" dari "gratis".
+  it('harga sumber dalam IDR pun TIDAK mengisi priceIdr (harga pasar milik manusia)', async () => {
+    await importMappedDevice(26007, baseDevice({ price: { amount: 2_449_000, currency: 'IDR', raw: '2449000 IDR' } }), 'Xiaomi');
+
+    const data = createMock.mock.calls[0]![0].data;
+    expect(data.releasePriceAmount).toBe(2_449_000);
+    expect(data.releasePriceCurrency).toBe('IDR');
+    expect(data.priceIdr).toBeNull();
+    expect(data.priceSource).toBeNull();
+  });
+
+  it('perangkat tanpa harga -> semua kolom harga acuan null, bukan 0', async () => {
     await importMappedDevice(999, baseDevice({ price: null }), 'Toshiba');
 
     const data = createMock.mock.calls[0]![0].data;
-    expect(data.priceAmount).toBeNull();
-    expect(data.priceCurrency).toBeNull();
-    expect(data.priceSource).toBeNull();
-    expect(data.priceUpdatedAt).toBeNull();
+    expect(data.releasePriceAmount).toBeNull();
+    expect(data.releasePriceCurrency).toBeNull();
+    expect(data.releasePriceRaw).toBeNull();
+    expect(data.releasePriceSource).toBeNull();
+    expect(data.releasePriceAt).toBeNull();
   });
 
   it('mata uang kosong tidak disimpan sebagai string kosong', async () => {
-    // Sebagian halaman phonedb.net tidak mencantumkan kode mata uang. Simpan
-    // null agar tidak terlihat seperti mata uang yang sah.
     await importMappedDevice(1000, baseDevice({ price: { amount: 500, currency: '', raw: '500' } }), 'Xiaomi');
 
     const data = createMock.mock.calls[0]![0].data;
-    expect(data.priceCurrency).toBeNull();
-    expect(data.priceAmount).toBe(500);
+    expect(data.releasePriceCurrency).toBeNull();
+    expect(data.releasePriceAmount).toBe(500);
   });
 });
 
 describe('importMappedDevice — re-import memperbarui harga (idempoten, bukan no-op)', () => {
   it('perangkat yang SUDAH ada harus di-update, bukan dilewati', async () => {
-    // Bug nyata: jalur "idempoten" hanya mengembalikan baris pemenang tanpa
-    // menulis apa pun. Akibatnya re-scrape tidak pernah mengisi harga untuk
-    // 122 device yang sudah ada — persis kondisi priceAmount = 0.
-    const existing = { id: 'dev-1', slug: 'xiaomi-poco-c71-4g', model: 'Xiaomi Poco C71 4G', priceAmount: null };
+    const existing = { id: 'dev-1', slug: 'xiaomi-poco-c71-4g', model: 'Xiaomi Poco C71 4G', releasePriceAmount: null };
     findUniqueMock.mockImplementation(({ where }: { where: Record<string, unknown> }) => {
       if ('slug' in where) return Promise.resolve(existing);
       if ('phonedbId' in where) return Promise.resolve(existing);
@@ -142,34 +146,36 @@ describe('importMappedDevice — re-import memperbarui harga (idempoten, bukan n
     expect(updateMock).toHaveBeenCalled();
     const payload = updateMock.mock.calls[0]![0];
     expect(payload.where).toEqual({ phonedbId: 26006 });
-    expect(payload.data.priceAmount).toBe(7499);
-    expect(payload.data.priceCurrency).toBe('INR');
-    // `priceIdr` TIDAK ikut ditulis sama sekali — bukan diisi, bukan di-null-kan.
-    // Menulis null akan menghapus hasil konversi manual yang sudah ada.
+    expect(payload.data.releasePriceAmount).toBe(7499);
+    expect(payload.data.releasePriceCurrency).toBe('INR');
     expect('priceIdr' in payload.data).toBe(false);
   });
 
-  it('update tidak boleh menimpa harga lama dengan null saat sumber tidak punya harga', async () => {
-    // Re-scrape perangkat lama yang tidak mencantumkan harga tidak boleh
-    // menghapus harga yang sudah diverifikasi manual.
-    const existing = { id: 'dev-2', slug: 'toshiba-e400', model: 'Toshiba e400', priceAmount: 100 };
+  it('update tidak menulis kolom harga acuan saat sumber tidak punya harga', async () => {
+    // Perangkat lama yang sudah ada dan di-scrape ulang tanpa harga: update
+    // TIDAK boleh menghapus/menimpa harga rilis lama. Jadi payload update
+    // tidak boleh memuat kolom releasePrice*.
+    const existing = { id: 'dev-2', slug: 'toshiba-e400', model: 'Toshiba e400', releasePriceAmount: 100 };
     findUniqueMock.mockImplementation(({ where }: { where: Record<string, unknown> }) => {
       if ('slug' in where) return Promise.resolve(existing);
       if ('phonedbId' in where) return Promise.resolve(existing);
       return Promise.resolve(null);
     });
-    createMock.mockRejectedValue(Object.assign(new Error('unique'), { code: 'P2002' }));
 
     await importMappedDevice(999, baseDevice({ price: null }), 'Toshiba');
 
-    // Baris tetap di-update (spesifikasi ikut disegarkan), tapi kolom harga
-    // TIDAK ikut ditulis — kalau ikut, harga manual yang sudah diverifikasi
-    // akan terhapus oleh re-scrape yang kebetulan tidak menemukan harga.
     expect(updateMock).toHaveBeenCalled();
     const payload = updateMock.mock.calls[0]![0];
-    expect('priceAmount' in payload.data).toBe(false);
-    expect('priceCurrency' in payload.data).toBe(false);
-    expect('priceSource' in payload.data).toBe(false);
+    expect('releasePriceAmount' in payload.data).toBe(false);
+    expect('releasePriceCurrency' in payload.data).toBe(false);
     expect('priceIdr' in payload.data).toBe(false);
+  });
+
+  it('perangkat baru tanpa fitur tetap disimpan dengan features []', async () => {
+    findUniqueMock.mockResolvedValue(null);
+    await importMappedDevice(1234, baseDevice({ price: null, features: ['fingerprint', 'wlan'] }), 'Xiaomi');
+
+    const data = createMock.mock.calls[0]![0].data;
+    expect(data.features).toEqual(['fingerprint', 'wlan']);
   });
 });

@@ -1,5 +1,8 @@
 # Tests for the phonedb scraper's gallery download logic (no network).
-import importlib.util, json, os, sys, tempfile, unittest
+import importlib.util
+import os
+import tempfile
+import unittest
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -17,6 +20,7 @@ class GalleryDownloadTest(unittest.TestCase):
         patcher = mock.patch.object(mod, "IMGDIR", self.tmp.name)
         patcher.start()
         self.addCleanup(patcher.stop)
+
         def fake_fetch(url, data=None):
             return b"ok"
 
@@ -49,9 +53,7 @@ class GalleryDownloadTest(unittest.TestCase):
             return b"ok"
 
         rec = {}
-        with mock.patch.object(
-            mod, "fetch", side_effect=fake_fetch
-        ):
+        with mock.patch.object(mod, "fetch", side_effect=fake_fetch):
             saved = mod.download_gallery(
                 ["https://x/img/c.jpg", "https://x/img/c_2.jpg"], "dev", rec
             )
@@ -111,10 +113,15 @@ class CursorRewindTest(unittest.TestCase):
     def test_cursor_advances_when_no_empty_streak(self):
         # Semua ID 100..159 "ada" → tidak ada deretan kosong, cursor = 160.
         with mock.patch.object(
-            mod, "scrape_by_id", side_effect=lambda i: {
-                "phonedb_id": i, "slug": f"d-{i}", "specs": {"a": "b"},
-                "gallery_count": 0, "gallery_files": [],
-            }
+            mod,
+            "scrape_by_id",
+            side_effect=lambda i: {
+                "phonedb_id": i,
+                "slug": f"d-{i}",
+                "specs": {"a": "b"},
+                "gallery_count": 0,
+                "gallery_files": [],
+            },
         ):
             mod.main()
         self.assertEqual(self.saved[-1], 160)

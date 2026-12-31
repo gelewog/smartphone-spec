@@ -30,6 +30,7 @@ Pemakaian
   python3 scripts/normalize_images.py --apply            # tulis .webp
   python3 scripts/normalize_images.py --apply --jobs 8   # paralel
 """
+
 from __future__ import annotations
 
 import argparse
@@ -44,23 +45,23 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 from PIL import Image, ImageFilter
 
-MASK_MAX_SIDE = 320       # resolusi kerja untuk mask
-WHITE_THRESHOLD = 235     # min(R,G,B) >= ini dianggap near-white (mode statis)
-FEATHER_RADIUS = 0.8      # blur alpha (px) untuk anti-alias tepi
-TRIM_ALPHA = 8            # alpha minimum yang dianggap konten saat trim
-TRIM_PAD_RATIO = 0.02     # padding relatif terhadap sisi konten
-MIN_COVERAGE = 0.01       # di bawah ini: tidak ada background berarti
-MAX_COVERAGE = 0.97       # di atas ini: kemungkinan halaman error / blank
+MASK_MAX_SIDE = 320  # resolusi kerja untuk mask
+WHITE_THRESHOLD = 235  # min(R,G,B) >= ini dianggap near-white (mode statis)
+FEATHER_RADIUS = 0.8  # blur alpha (px) untuk anti-alias tepi
+TRIM_ALPHA = 8  # alpha minimum yang dianggap konten saat trim
+TRIM_PAD_RATIO = 0.02  # padding relatif terhadap sisi konten
+MIN_COVERAGE = 0.01  # di bawah ini: tidak ada background berarti
+MAX_COVERAGE = 0.97  # di atas ini: kemungkinan halaman error / blank
 WEBP_QUALITY = 90
-WEBP_METHOD = 4           # 0..6; 6 paling kecil tapi jauh lebih lambat
-TOL_MIN = 14              # toleransi warna minimum terhadap warna background
-TOL_MAX = 46              # toleransi maksimum (background bergradasi)
-TOL_SPREAD_GAIN = 2.5     # seberapa agresif toleransi mengikuti sebaran border
-BG_MIN_LUMA = 150         # hanya background lebih terang dari ini yang dibuang
-LEAK_RATIO = 0.15         # rasio maksimum piksel "mirip bg" yang terkurung
-FALLBACK_WHITE_TOL = 24   # toleransi fallback background putih murni
+WEBP_METHOD = 4  # 0..6; 6 paling kecil tapi jauh lebih lambat
+TOL_MIN = 14  # toleransi warna minimum terhadap warna background
+TOL_MAX = 46  # toleransi maksimum (background bergradasi)
+TOL_SPREAD_GAIN = 2.5  # seberapa agresif toleransi mengikuti sebaran border
+BG_MIN_LUMA = 150  # hanya background lebih terang dari ini yang dibuang
+LEAK_RATIO = 0.15  # rasio maksimum piksel "mirip bg" yang terkurung
+FALLBACK_WHITE_TOL = 24  # toleransi fallback background putih murni
 FALLBACK_LEAK_RATIO = 0.35  # ambang bocor yang lebih longgar untuk fallback
-MAX_REMOVE_RATIO = 0.85   # jangan sapu lebih dari ini; sisanya objek
+MAX_REMOVE_RATIO = 0.85  # jangan sapu lebih dari ini; sisanya objek
 
 
 def _white_mask(arr: np.ndarray, threshold: int) -> np.ndarray:
@@ -227,8 +228,13 @@ def remove_background(
     def _skip(reason: str, cov: float = 0.0) -> dict:
         # Tidak menulis apa pun: file .jpg asli tetap dipakai apa adanya, jadi
         # tidak ada re-encode lossy yang tidak perlu.
-        return {"skipped": True, "reason": reason, "coverage": round(cov, 4),
-                "trimmed": False, "size": im.size}
+        return {
+            "skipped": True,
+            "reason": reason,
+            "coverage": round(cov, 4),
+            "trimmed": False,
+            "size": im.size,
+        }
 
     # Hanya background TERANG yang perlu dibuang: di tema gelap, latar gelap
     # justru menyatu dengan panel. Foto dengan latar gelap (mis. render malam)
@@ -271,8 +277,7 @@ def remove_background(
                 trimmed = True
 
     _save(out)
-    return {"skipped": False, "coverage": round(coverage, 4),
-            "trimmed": trimmed, "size": out.size}
+    return {"skipped": False, "coverage": round(coverage, 4), "trimmed": trimmed, "size": out.size}
 
 
 def _worker(job: tuple[str, str, bool]) -> tuple[str, dict]:
@@ -348,8 +353,10 @@ def main() -> int:
             if not args.quiet and not args.apply:
                 print(f"{name[:44]:46} {st}")
 
-    print(f"SUMMARY ok={stats['ok']} trimmed={stats['trimmed']} "
-          f"skipped={stats['skipped']} error={stats['error']}")
+    print(
+        f"SUMMARY ok={stats['ok']} trimmed={stats['trimmed']} "
+        f"skipped={stats['skipped']} error={stats['error']}"
+    )
     if reasons:
         detail = " ".join(f"{k}={v}" for k, v in sorted(reasons.items(), key=lambda x: -x[1]))
         print(f"SKIPPED: {detail}")

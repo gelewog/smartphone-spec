@@ -121,6 +121,29 @@ describe("fetchDeviceDetail (parsing offline via mock fetch)", () => {
     expect(m.nfc).toBe(true);
   });
 
+  it("mendeteksi NFC dari label 'NFC' (format phonedb.net saat ini)", async () => {
+    // Halaman phonedb terbaru menuliskan NFC sebagai baris tersendiri
+    // ("NFC A , NFC B"), bukan di dalam "Wireless Services" seperti halaman
+    // lama. Fixture sengaja memakai label itu saja: tanpa dukungan label "NFC",
+    // pemetaan mengembalikan false dan perangkat ber-NFC tersimpan tanpa NFC.
+    const html = DETAIL_HTML.replace(
+      /<tr><td>Wireless Services<\/td><td>Bluetooth, NFC<\/td><\/tr>/,
+      "<tr><td>NFC</td><td>NFC A , NFC B</td></tr>",
+    );
+    expect(html).not.toContain("Wireless Services");
+
+    global.fetch = (async () =>
+      new Response(html, { status: 200 })) as typeof fetch;
+    const detail = await fetchDeviceDetail({
+      phonedbId: 4021,
+      slug: "samsung-galaxy-a15",
+      name: "Samsung Galaxy A15",
+      brandName: "Samsung",
+    });
+
+    expect(detail.mapped.nfc).toBe(true);
+  });
+
   it("mendeteksi URL gambar utama", async () => {
     global.fetch = (async () =>
       new Response(DETAIL_HTML, { status: 200 })) as typeof fetch;

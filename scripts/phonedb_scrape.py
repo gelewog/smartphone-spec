@@ -12,6 +12,7 @@ Output:
 
 Dijalankan otomatis oleh scripts/run_phonedb_scrape.sh (cron mingguan).
 """
+
 import html
 import json
 import os
@@ -157,7 +158,7 @@ def parse_price(h):
         # Kode mata uang ada di baris setelahnya. Pindai maksimum 2 baris ke
         # depan: satu baris pembungkus kosong kadang disisipkan.
         currency = ""
-        for nxt in rows[i + 1:i + 3]:
+        for nxt in rows[i + 1 : i + 3]:
             cells = re.findall(r"<td[^>]*>(.*?)</td>", nxt, re.S)
             for cell in cells:
                 txt = re.sub(r"<[^>]+>", " ", cell)
@@ -187,13 +188,41 @@ def parse_price(h):
 
 
 def find_images(h):
-    """Semua gambar di halaman detail (utama + gallery), urut tanpa duplikat."""
-    imgs = re.findall(r'src="(img/[^"]+\.(?:jpg|jpeg|png))"', h)
-    seen, res = set(), []
-    for i in imgs:
-        if i not in seen:
-            seen.add(i)
-            res.append(BASE + i)
+    """Gambar milik perangkat ini saja: foto utama + gallery, tanpa duplikat.
+
+    PENTING — jangan ambil semua <img src="img/..."> di halaman. Halaman detail
+    phonedb.net juga memuat blok sidebar "Recently viewed" dan "Software
+    Updates / Related Files" yang berisi thumbnail perangkat LAIN (mis.
+    htc_u24_pro.jpg, google_pixel_4a.jpg). Versi lama memakai regex global
+    `src="img/..."` sehingga tiap perangkat mendapat ~10 thumbnail perangkat
+    lain sebagai gallery-nya (506 dari 573 URL hasil scraping 1..50 adalah
+    gambar perangkat lain — bukan milik perangkat yang di-scrape).
+
+    Sumber yang benar ada dua, keduanya spesifik perangkat:
+      1. <meta property="og:image" content="https://phonedb.net/img/<foto>.jpg">
+         — foto utama perangkat.
+      2. <img src="img/gallery/<foto>.jpg"> di blok "High Resolution Photos"
+         — gallery tambahan milik perangkat ini (bisa 0 gambar).
+    """
+    res = []
+    seen = set()
+
+    og = re.search(
+        r'property="og:image"\s+content="(https://phonedb\.net/img/[^"]+?\.(?:jpg|jpeg|png))"',
+        h,
+        re.I,
+    )
+    if og:
+        url = og.group(1)
+        seen.add(url)
+        res.append(url)
+
+    for g in re.findall(r'src="(img/gallery/[^"]+\.(?:jpg|jpeg|png))"', h):
+        url = BASE + g
+        if url not in seen:
+            seen.add(url)
+            res.append(url)
+
     return res
 
 
@@ -238,11 +267,50 @@ def parse_detail_name(h):
 
 
 def parse_detail_slug(h):
-    m = re.search(r'property="og:url"\s+content="[^"]*?[?&](?:amp;)?c=([^"&]+)"', h, re.I)
+    m = re.search(r'property="og:url"\s+content="[^\"]*?[?&](?:amp;)?c=([^\"&]+)"', h, re.I)
     if m:
         return html.unescape(m.group(1))
     m = re.search(r"[?&](?:amp;)?c=([a-z0-9_\-]+)", h, re.I)
     return html.unescape(m.group(1)) if m else ""
+
+
+def parse_feature_icons(h):
+    """Ambil nama fitur dari ikon datasheet phonedb.net.
+
+    Setiap fitur dirender sebagai <a href="#datasheet_item_idNNN"><img alt="..." src="icons/32x32/...">.
+    Dua bentuk alt:
+      1. "Label: nilai" (mis. "Additional sensors: fingerprint") — nama fitur
+         diambil dari nilai setelah ":" (bisa berupa kunci ikon seperti
+         "fingerprint" atau deskripsi seperti "13.0 MP camera").
+      2. Tanpa ":" (mis. "Bluetooth", "Wireless LAN", "Built-in compass") —
+         nama fitur diambil dari nama file ikonnya (bluetooth.gif -> bluetooth),
+         karena hanya di situ identitas fitur tersedia. Semua nama file ikon
+         bentuk ini ada di peta FEATURE_ICONS UI (bluetooth, wlan, fm, gps,
+         glonass, bds, compass, acc, dual_sim, memory_card, ...).
+    """
+    out = []
+    seen = set()
+    for m in re.finditer(
+        r'<a\s+href="#datasheet_item_id\d+"\s*>\s*<img\b([^>]*)>',
+        h,
+        re.I,
+    ):
+        attrs = m.group(1)
+        alt_m = re.search(r'alt="([^"]*)"', attrs)
+        src_m = re.search(r'src="icons/32x32/([^"/]+?)\.(?:gif|png|jpg)"', attrs, re.I)
+        alt = html.unescape(alt_m.group(1)).strip() if alt_m else ""
+        colon = alt.find(":")
+        if colon >= 0:
+            feature = alt[colon + 1 :].strip()
+        elif src_m:
+            feature = src_m.group(1).strip()
+        else:
+            continue
+        if not feature or feature in seen:
+            continue
+        seen.add(feature)
+        out.append(feature)
+    return out
 
 
 def scrape_by_id(device_id):
@@ -268,6 +336,8 @@ def scrape_by_id(device_id):
         "device_url": url,
         "title": name,
         "specs": specs,
+        # Fitur dari ikon datasheet (mis. fingerprint, bluetooth, wlan).
+        "features": parse_feature_icons(h),
         # Harga + mata uang. None = perangkat tidak mencantumkan harga.
         "price": parse_price(h),
     }
@@ -298,7 +368,9 @@ def load_cursor():
 def save_cursor(next_id):
     tmp = CURSOR_FILE + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({"next_id": next_id, "updated": time.strftime("%Y-%m-%dT%H:%M:%S%z")}, f, indent=2)
+        json.dump(
+            {"next_id": next_id, "updated": time.strftime("%Y-%m-%dT%H:%M:%S%z")}, f, indent=2
+        )
     os.replace(tmp, CURSOR_FILE)
 
 

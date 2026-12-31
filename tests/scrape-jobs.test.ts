@@ -30,6 +30,22 @@ vi.mock('@/lib/phonedb', () => ({
 
 vi.mock('@/lib/phonedb-import', () => ({
   importMappedDevice: (...args: unknown[]) => importMappedDevice(...args),
+  importAndGroupDevice: async (...args: unknown[]) => {
+    const res = (await importMappedDevice(...args)) as {
+      model: string;
+      images: string[];
+    };
+    return {
+      ...res,
+      variant: {
+        parentId: null,
+        parentSlug: null,
+        variantCount: 0,
+        variantSlugs: [],
+        updated: 0,
+      },
+    };
+  },
 }));
 
 vi.mock('@/lib/scrape-missing', () => ({

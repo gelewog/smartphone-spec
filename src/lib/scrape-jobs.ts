@@ -2,7 +2,7 @@ import 'server-only';
 import { randomUUID } from 'crypto';
 import { prisma } from '@/lib/prisma';
 import { fetchDeviceById } from '@/lib/phonedb';
-import { importMappedDevice } from '@/lib/phonedb-import';
+import { importAndGroupDevice } from '@/lib/phonedb-import';
 import { recordMissingIds } from '@/lib/scrape-missing';
 import type {
   JobCounts,
@@ -275,7 +275,7 @@ async function runJob(job: Job): Promise<void> {
       });
 
       try {
-        const { model, images } = await importMappedDevice(
+        const { model, images } = await importAndGroupDevice(
           id,
           detail.mapped,
           detail.brandName,

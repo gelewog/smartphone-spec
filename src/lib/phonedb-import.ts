@@ -8,6 +8,7 @@ import { fetchDeviceImage, type MappedDevice } from '@/lib/phonedb';
 // di-impor untuk dipakai di sini, dan di-re-export supaya pemanggil lama
 // tidak perlu diubah.
 import { parseCanonical } from '@/lib/canonical-name';
+import { syncVariantGroup, type VariantSyncResult } from '@/lib/variant-apply';
 export { parseCanonical } from '@/lib/canonical-name';
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10MB
@@ -145,6 +146,8 @@ export async function importMappedDevice(
     waterResistance: m.waterResistance,
     dimensions: m.dimensions,
     weight: m.weight,
+    /** Fitur dari datasheet phonedb.net beserta URL ikonnya. */
+    features: m.features as any,
     /** Nama kanonik device tanpa suffix wilayah/edisi/storage. */
     canonicalName: canonicalName || undefined,
     /** Daftar varian sebagai JSON array string. */
@@ -152,43 +155,51 @@ export async function importMappedDevice(
   };
 
   /**
-   * Kolom harga HANYA ikut ditulis bila sumber benar-benar mencantumkan harga.
+   * Harga acuan RILIS ditulis ke kolom `releasePrice*`, BUKAN ke `priceIdr`.
    *
-   * `priceIdr` sengaja tidak pernah diisi di sini: sumbernya RRP negara pertama
-   * terbit (GBP/CAD/JPY/INR), dan menyalinnya ke kolom Rupiah menghasilkan
-   * angka salah ~300x tanpa terlihat salah. Konversi dilakukan terpisah dengan
-   * kurs yang tercatat, sehingga bisa diaudit dan diperbaiki.
+   * `priceIdr` adalah harga pasar/manual yang tampil ke publik dan sudah
+   * diverifikasi manusia; RRP negara pertama terbit (GBP/CAD/JPY/INR) bukan
+   * harga ritel Indonesia. Menyalinnya ke `priceIdr` menghasilkan angka salah
+   * ~300x tanpa terlihat salah, dan mengisinya dengan RRP asing lewat konversi
+   * otomatis sama-sama menyesatkan.
    */
   const priceData = m.price
     ? {
-        priceAmount: m.price.amount,
-        priceCurrency: m.price.currency || null,
-        priceSource: 'phonedb',
-        priceUpdatedAt: new Date(),
+        releasePriceAmount: m.price.amount,
+        releasePriceCurrency: m.price.currency || null,
+        releasePriceRaw: m.price.raw || null,
+        releasePriceSource: 'phonedb',
+        releasePriceAt: new Date(),
       }
     : null;
 
   // Data untuk CREATE: perangkat baru tanpa harga -> kolom harga null, bukan 0.
+  // `priceIdr` sengaja dibiarkan null sampai admin memverifikasi harga pasar.
   const createData = {
     ...data,
-    priceAmount: null,
-    priceCurrency: null,
-    priceSource: null,
+    releasePriceAmount: null,
+    releasePriceCurrency: null,
+    releasePriceRaw: null,
+    releasePriceSource: null,
+    releasePriceAt: null,
     priceIdr: null,
+    priceMaxIdr: null,
+    priceSource: null,
     priceUpdatedAt: null,
     ...priceData,
   };
 
-  // Data untuk UPDATE. Kolom harga hanya ikut bila sumber mencantumkannya —
-  // re-scrape perangkat lama yang tidak punya harga TIDAK boleh menghapus
-  // harga yang sudah diverifikasi manual. `priceIdr` juga tidak disentuh.
+  // Data untuk UPDATE. Kolom harga acuan hanya ikut bila sumber mencantumkannya
+  // — re-scrape perangkat lama yang tidak punya harga TIDAK boleh menghapus
+  // harga rilis yang sudah tersimpan. `priceIdr` (harga manual admin) juga
+  // tidak pernah disentuh.
   const updateData = { ...data, ...priceData };
 
   // Re-import: baris dengan phonedbId yang sama sudah ada -> PERBARUI.
   //
   // Sebelumnya jalur ini hanya mengembalikan baris pemenang tanpa menulis
-  // apa pun, sehingga re-scrape tidak pernah menyegarkan data 122 perangkat
-  // yang sudah ada (priceAmount tetap 0 selamanya). Slug tidak ikut diubah
+  // apa pun, sehingga re-scrape tidak pernah menyegarkan data perangkat
+  // yang sudah ada (kolom harga acuan tetap kosong). Slug tidak ikut diubah
   // agar URL yang sudah terindeks tetap stabil.
   const existing = await prisma.device.findUnique({ where: { phonedbId } });
   if (existing) {
@@ -220,4 +231,45 @@ export async function importMappedDevice(
   }
 
   return { model: m.model, images };
+}
+
+/**
+ * Bungkus `importMappedDevice` dengan penataan grup varian.
+ *
+ * Perangkat dengan nama kanonik sama (wilayah × storage) dijadikan satu
+ * halaman induk + varian `draft`, supaya katalog tidak menampilkan banyak
+ * kartu berjudul sama. Dipisah dari `importMappedDevice` agar fungsi itu tetap
+ * murni "tulis satu perangkat" (dan test harganya tidak perlu tahu soal varian).
+ */
+export async function importAndGroupDevice(
+  phonedbId: number,
+  m: MappedDevice,
+  brandName: string,
+  hooks: ImportHooks = {},
+): Promise<{ model: string; images: string[]; variant: VariantSyncResult }> {
+  const result = await importMappedDevice(phonedbId, m, brandName, hooks);
+
+  let variant: VariantSyncResult = {
+    parentId: null,
+    parentSlug: null,
+    variantCount: 0,
+    variantSlugs: [],
+    updated: 0,
+  };
+  try {
+    const row = await prisma.device.findUnique({
+      where: { phonedbId },
+      select: { id: true },
+    });
+    if (row) variant = await syncVariantGroup(prisma, row.id);
+  } catch (e) {
+    // Penataan varian tidak boleh menggagalkan impor yang sudah tersimpan.
+    console.warn(
+      `[variant] gagal menata grup untuk phonedbId ${phonedbId}: ${
+        e instanceof Error ? e.message : e
+      }`,
+    );
+  }
+
+  return { ...result, variant };
 }

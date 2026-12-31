@@ -43,6 +43,12 @@ export interface DevicePrice {
   raw: string;
 }
 
+/** Satu fitur dari datasheet phonedb.net. */
+export interface FeatureEntry {
+  /** Nilai fitur (mis. "fingerprint", "dual_sim", "android"). */
+  name: string;
+}
+
 export interface MappedDevice {
   model: string;
   year: number;
@@ -75,6 +81,8 @@ export interface MappedDevice {
   weight: number | null;
   /** Harga + mata uang; null bila perangkat tidak mencantumkan harga. */
   price: DevicePrice | null;
+  /** Fitur dari datasheet phonedb.net (nama saja, tanpa iconUrl). */
+  features: string[];
 }
 
 import https from "node:https";
@@ -563,6 +571,43 @@ export function parseDetailImages(html: string): string[] {
  * Ambil satu perangkat berdasarkan ID.
  * Mengembalikan `null` bila ID tidak menunjuk ke perangkat (404 / halaman error).
  */
+/**
+ * Ambil fitur beserta URL ikon dari datasheet phonedb.net.
+ *
+ * Setiap fitur di halaman detail dirender sebagai baris berisi ikon 32x32
+ * dengan `alt` berisi label phonedb, mis. "Additional sensors: fingerprint".
+ * Nama fitur adalah bagian setelah ":" -- bukan label lengkapnya. Baris tanpa
+ * ":" (mis. "Dual Cellular Network Operation") ikonnya bukan fitur bertanda,
+ * jadi tidak diambil.
+ */
+export function parseFeatureIcons(html: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  // Ikon datasheet: <a href="#datasheet_item_idNNN"><img ... alt="..."></a>
+  const re = /<a\s+href="#datasheet_item_id\d+"\s*>\s*<img\b([^>]*)>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) !== null) {
+    const attrs = m[1] ?? "";
+    const altM = attrs.match(/\balt="([^"]*)"/);
+    const srcM = attrs.match(/\bsrc="icons\/32x32\/([^"\/]+?)\.(?:gif|png|jpg)"/i);
+    const alt = decodeEntities(altM?.[1] ?? "").trim();
+    const colon = alt.indexOf(":");
+    const name =
+      colon >= 0
+        ? alt.slice(colon + 1).trim()
+        : srcM
+          ? srcM[1].trim()
+          : "";
+    if (!name) continue;
+    if (seen.has(name)) continue;
+    seen.add(name);
+    // TIDAK simpan iconUrl — UI akan menggunakan FeatureIcon SVG kustom
+    out.push(name);
+  }
+  return out;
+}
+
+
 export async function fetchDeviceById(id: number): Promise<ScrapeDeviceDetail | null> {
   const url = `${BASE}/index.php?m=device&id=${id}`;
   const html = await fetchHtml(url);
@@ -586,7 +631,7 @@ export async function fetchDeviceById(id: number): Promise<ScrapeDeviceDetail | 
     ...preview,
     imageUrl,
     specs,
-    mapped: mapDevice(preview, specs, imageUrl, imageUrls, parsePrice(html)),
+    mapped: mapDevice(preview, specs, imageUrl, imageUrls, parsePrice(html), parseFeatureIcons(html)),
   };
 }
 
@@ -598,6 +643,7 @@ export function mapDevice(
   // Harga dioper terpisah (bukan dibaca dari `specs`) karena mata uangnya
   // berada di baris tabel yang berbeda — lihat `parsePrice()`.
   price: DevicePrice | null = null,
+  features: string[] = [],
 ): MappedDevice {
   const dims =
     firstOf(specs, ["Dimensions"]) ??
@@ -660,7 +706,7 @@ export function mapDevice(
     wifi: firstOf(specs, ["Wireless LAN"]),
     bluetooth: firstOf(specs, ["Bluetooth"]),
     usb: firstOf(specs, ["USB", "USB Services"]),
-    nfc: /nfc/i.test(firstOf(specs, ["Wireless Services", "Communication Interfaces:"]) ?? ""),
+    nfc: /nfc/i.test(firstOf(specs, ["Wireless Services", "Communication Interfaces:", "NFC"]) ?? ""),
     has5g: /5g/i.test(networks) || /5g/i.test(firstOf(specs, ["Supported Cellular Data Links"]) ?? ""),
     sim: firstOf(specs, ["SIM Card Slot", "Sec. SIM Card Slot"]),
     waterResistance:
@@ -668,6 +714,7 @@ export function mapDevice(
     dimensions: dims,
     weight: toInt(firstOf(specs, ["Mass", "Weight"])),
     price,
+    features,
   };
 }
 
@@ -688,6 +735,6 @@ export async function fetchDeviceDetail(
     ...preview,
     imageUrl,
     specs,
-    mapped: mapDevice(preview, specs, imageUrl, imageUrls),
+    mapped: mapDevice(preview, specs, imageUrl, imageUrls, null, parseFeatureIcons(html)),
   };
 }
