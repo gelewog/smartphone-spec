@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+
 from playwright.async_api import async_playwright
 
 ROOT = "/home/gelewog/workspace/livechat-ai-vanilla/projects/smartphone-spec"
