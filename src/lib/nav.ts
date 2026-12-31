@@ -8,6 +8,7 @@ export type NavItem = {
 export const NAV_ITEMS: NavItem[] = [
   { href: '/katalog', label: 'Katalog', hint: 'Semua perangkat', icon: 'catalog' },
   { href: '/banding', label: 'Bandingkan', hint: 'Hingga 3 perangkat', icon: 'compare' },
+  { href: '/artikel', label: 'Artikel', hint: 'Berita, panduan, dan ulasan', icon: 'guide' },
   { href: '/merek', label: 'Merek', hint: 'Direktori merek', icon: 'brand' },
   { href: '/favorit', label: 'Favorit', hint: 'Tersimpan di perangkat ini', icon: 'heart' },
 ];

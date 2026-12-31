@@ -79,6 +79,12 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
                   </Link>
                 </li>
                 <li>
+                  <Link href="/artikel">
+                    <GuideIcon size={14} className="footer-link-icon" />
+                    Artikel &amp; ulasan
+                  </Link>
+                </li>
+                <li>
                   <Link href="/merek">
                     <BrandIcon size={14} className="footer-link-icon" />
                     Direktori merek

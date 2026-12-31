@@ -138,21 +138,39 @@ model Device {
   @@index([canonicalName])
 }
 
+/**
+ * Artikel editorial (ROADMAP §7.1).
+ *
+ * `status` menentukan apa yang boleh terlihat publik. Sebelumnya `publishedAt`
+ * NOT NULL + tanpa status membuat setiap baris otomatis "terbit" begitu
+ * dibuat — tidak ada cara menyiapkan artikel tanpa mempublikasikannya.
+ *
+ * - `draft`     → tidak pernah muncul di `/artikel`, tidak masuk sitemap,
+ *                 404 di halaman detail (bukan noindex: URL yang 404 tidak
+ *                 diindeks sama sekali).
+ * - `published` → tampil publik; WAJIB punya `publishedAt`.
+ * - `archived`  → ditarik dari publik, URL 404 seperti draft.
+ *
+ * `publishedAt` sengaja nullable: draft belum punya tanggal terbit, dan
+ * memakai `createdAt` sebagai `datePublished` akan berbohong ke Google.
+ */
 model Article {
-  id          String   @id @default(cuid())
-  slug        String   @unique
+  id          String    @id @default(cuid())
+  slug        String    @unique
   title       String
   excerpt     String
-  body        String   @db.Text
+  body        String    @db.Text
   coverUrl    String?
-  category    String   // news | rumor | guide | review
-  publishedAt DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  category    String // news | rumor | guide | review
+  status      String    @default("draft")
+  publishedAt DateTime?
+  updatedAt   DateTime  @updatedAt
   author      String
   deviceId    String?
-  device      Device?  @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  device      Device?   @relation(fields: [deviceId], references: [id], onDelete: SetNull)
 
   @@index([category, publishedAt])
+  @@index([status, publishedAt])
 }
 
 model Review {

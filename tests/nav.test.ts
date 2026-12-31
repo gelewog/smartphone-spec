@@ -11,7 +11,7 @@ describe('NAV_ITEMS', () => {
 
   it('memuat navigasi utama situs', () => {
     const hrefs = NAV_ITEMS.map((item) => item.href);
-    expect(hrefs).toEqual(['/katalog', '/banding', '/merek', '/favorit']);
+    expect(hrefs).toEqual(['/katalog', '/banding', '/artikel', '/merek', '/favorit']);
   });
 
   it('tidak ada href duplikat', () => {
@@ -39,5 +39,15 @@ describe('isActive', () => {
 
   it('menyala Katalog pada halaman detail /perangkat/*', () => {
     expect(isActive('/perangkat/apple-iphone-16-pro-max', '/katalog')).toBe(true);
+  });
+
+  it('menyala Artikel pada /artikel dan turunannya', () => {
+    expect(isActive('/artikel', '/artikel')).toBe(true);
+    expect(isActive('/artikel/kategori/news', '/artikel')).toBe(true);
+    expect(isActive('/artikel/slug-artikel', '/artikel')).toBe(true);
+  });
+
+  it('tidak menyala Artikel pada halaman lain', () => {
+    expect(isActive('/katalog', '/artikel')).toBe(false);
   });
 });

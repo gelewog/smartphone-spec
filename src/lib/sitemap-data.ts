@@ -27,6 +27,7 @@ export const STATIC_PAGE_ROUTES: SitemapEntry[] = [
   { url: absoluteUrl('/katalog'), changeFrequency: 'daily', priority: 0.9 },
   { url: absoluteUrl('/hp'), changeFrequency: 'weekly', priority: 0.9 },
   { url: absoluteUrl('/merek'), changeFrequency: 'weekly', priority: 0.8 },
+  { url: absoluteUrl('/artikel'), changeFrequency: 'daily', priority: 0.7 },
   { url: absoluteUrl('/banding'), changeFrequency: 'monthly', priority: 0.6 },
   { url: absoluteUrl('/panduan'), changeFrequency: 'monthly', priority: 0.5 },
   { url: absoluteUrl('/tentang'), changeFrequency: 'yearly', priority: 0.4 },
