@@ -74,3 +74,8 @@ __pycache__/
 
 # CSV snapshot hasil backfill (regenerable dari DB)
 /scripts/qa/group_variants_*.csv
+/scripts/qa/backup_canonical_*.csv
+
+# probe sekali pakai (scratch lokal, bukan tool QA)
+/scripts/qa/_dbstate.ts
+/scripts/qa/_probe3.ts
