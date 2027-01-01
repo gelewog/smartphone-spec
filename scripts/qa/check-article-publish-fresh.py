@@ -21,6 +21,7 @@ Dijalankan manual: scripts/qa/run.sh check-article-publish-fresh.py
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 import time
 import urllib.error
@@ -65,6 +66,33 @@ def fetch(path: str) -> tuple[int, str]:
 def check(label: str, ok: bool, detail: str = "") -> None:
     steps.append((label, ok, detail))
     print(("PASS " if ok else "FAIL ") + label + (f" — {detail}" if detail else ""), flush=True)
+
+
+def cleanup() -> None:
+    """Hapus artikel probe milik run ini.
+
+    Skrip ini sengaja memeriksa perilaku cache, bukan CRUD, jadi artikelnya
+    tidak dihapus lewat UI. Tanpa langkah ini setiap kali dijalankan akan
+    tertinggal 2 artikel di DB — dan `check-empty-state.py` yang dijalankan
+    sesudahnya jadi gagal karena mengira masih ada artikel editorial.
+    """
+    script = (
+        "const {PrismaClient}=require('@prisma/client');"
+        "const p=new PrismaClient();"
+        f"p.article.deleteMany({{where:{{slug:{{in:['{SLUG_A}','{SLUG_B}']}}}}}})"
+        ".then(r=>{console.log('DELETED='+r.count);return p.$disconnect()})"
+    )
+    try:
+        out = subprocess.run(
+            ["bash", os.path.join(ROOT, "scripts/qa/npm.sh"), "node", "-e", script],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        rows = [l for l in out.stdout.splitlines() if l.startswith("DELETED=")]
+        print(f"bersih-bersih: {rows[0] if rows else 'gagal menghapus'}", flush=True)
+    except Exception as exc:  # pragma: no cover - jalur darurat
+        print(f"bersih-bersih gagal: {exc}", flush=True)
 
 
 def main() -> int:
@@ -136,6 +164,10 @@ def main() -> int:
         check("C: halaman kategori 200", c[0] == 200, f"{c}")
 
         browser.close()
+
+    # Selalu bersihkan, juga saat ada langkah yang gagal — sisa baris uji
+    # tidak boleh membuat run berikutnya tampak gagal.
+    cleanup()
 
     bad = [s for s in steps if not s[1]]
     print()
