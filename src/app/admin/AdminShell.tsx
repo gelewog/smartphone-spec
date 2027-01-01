@@ -2,11 +2,21 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import styles from './admin.module.css';
 import { logoutAction } from './actions';
 
-type IconName = 'dashboard' | 'devices' | 'plus' | 'brands' | 'settings' | 'logout' | 'download';
+type IconName =
+  | 'dashboard'
+  | 'devices'
+  | 'plus'
+  | 'brands'
+  | 'settings'
+  | 'logout'
+  | 'download'
+  | 'article'
+  | 'news'
+  | 'tags';
 
 function Icon({ name }: { name: IconName }) {
   const common = {
@@ -66,6 +76,29 @@ function Icon({ name }: { name: IconName }) {
           <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.05A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.05A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.05A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.05a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.05a1.7 1.7 0 0 0-1.55 1Z" />
         </svg>
       );
+    case 'article':
+      return (
+        <svg {...common}>
+          <path d="M6 3h9l4 4v14H6z" />
+          <path d="M15 3v4h4" />
+          <path d="M9 12h7M9 16h7" />
+        </svg>
+      );
+    case 'news':
+      return (
+        <svg {...common}>
+          <path d="M4 5h12v14H4z" />
+          <path d="M16 9h4v8a2 2 0 0 1-2 2h-2" />
+          <path d="M7 9h6M7 13h6M7 16h4" />
+        </svg>
+      );
+    case 'tags':
+      return (
+        <svg {...common}>
+          <path d="M3 11.5V4h7.5l9 9-7.5 7.5z" />
+          <circle cx="7" cy="8" r="1.3" />
+        </svg>
+      );
     case 'logout':
       return (
         <svg {...common}>
@@ -77,13 +110,38 @@ function Icon({ name }: { name: IconName }) {
   }
 }
 
-const NAV: { href: string; label: string; icon: IconName; exact?: boolean }[] = [
-  { href: '/admin', label: 'Dashboard', icon: 'dashboard', exact: true },
-  { href: '/admin/new', label: 'Tambah Perangkat', icon: 'plus' },
-  { href: '/admin/merek', label: 'Merek', icon: 'brands' },
-  { href: '/admin/scrape', label: 'Import phonedb', icon: 'download' },
-  { href: '/admin/pengaturan', label: 'Pengaturan', icon: 'settings' },
+type NavItem = { href: string; label: string; icon: IconName; exact?: boolean };
+
+const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
+  {
+    label: 'Kelola',
+    items: [
+      { href: '/admin', label: 'Dashboard', icon: 'dashboard', exact: true },
+      { href: '/admin/new', label: 'Tambah Perangkat', icon: 'plus' },
+      { href: '/admin/merek', label: 'Merek', icon: 'brands' },
+    ],
+  },
+  {
+    // Artikel dan berita berbagi satu tabel `Article`; `/admin/berita` hanya
+    // menyaring kategori `news`. Keduanya tetap ditautkan terpisah karena
+    // admin mencari "berita" sebagai menu, bukan sebagai filter.
+    label: 'Konten',
+    items: [
+      { href: '/admin/artikel', label: 'Artikel', icon: 'article' },
+      { href: '/admin/berita', label: 'Berita', icon: 'news' },
+      { href: '/admin/kategori', label: 'Kategori', icon: 'tags' },
+    ],
+  },
+  {
+    label: 'Lainnya',
+    items: [
+      { href: '/admin/scrape', label: 'Import phonedb', icon: 'download' },
+      { href: '/admin/pengaturan', label: 'Pengaturan', icon: 'settings' },
+    ],
+  },
 ];
+
+const NAV: NavItem[] = NAV_GROUPS.flatMap((group) => group.items);
 
 export default function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? '/admin';
@@ -108,7 +166,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     };
   }, [open]);
 
-  const isActive = (item: (typeof NAV)[number]) => {
+  const isActive = (item: NavItem) => {
     if (item.exact) return pathname === item.href;
     // "Perangkat" jangan ikut aktif saat sedang di /admin/devices/tambah.
     return pathname === item.href || pathname.startsWith(item.href + '/');
@@ -152,41 +210,27 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
         </div>
 
         <nav className={styles.nav} aria-label="Navigasi admin">
-          <span className={styles.navLabel}>Kelola</span>
-          {NAV.slice(0, 3).map((item) => {
-            const active = isActive(item);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`${styles.navLink} ${active ? styles.navLinkActive : ''}`}
-                aria-current={active ? 'page' : undefined}
-              >
-                <span className={styles.navIcon}>
-                  <Icon name={item.icon} />
-                </span>
-                {item.label}
-              </Link>
-            );
-          })}
-
-          <span className={styles.navLabel}>Lainnya</span>
-          {NAV.slice(3).map((item) => {
-            const active = isActive(item);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`${styles.navLink} ${active ? styles.navLinkActive : ''}`}
-                aria-current={active ? 'page' : undefined}
-              >
-                <span className={styles.navIcon}>
-                  <Icon name={item.icon} />
-                </span>
-                {item.label}
-              </Link>
-            );
-          })}
+          {NAV_GROUPS.map((group) => (
+            <Fragment key={group.label}>
+              <span className={styles.navLabel}>{group.label}</span>
+              {group.items.map((item) => {
+                const active = isActive(item);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`${styles.navLink} ${active ? styles.navLinkActive : ''}`}
+                    aria-current={active ? 'page' : undefined}
+                  >
+                    <span className={styles.navIcon}>
+                      <Icon name={item.icon} />
+                    </span>
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </Fragment>
+          ))}
         </nav>
 
         <div className={styles.sidebarFoot}>

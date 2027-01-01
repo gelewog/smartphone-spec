@@ -1,25 +1,42 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { listPublicArticles } from '@/lib/article';
 import {
-  ARTICLE_CATEGORIES,
-  categoryLabel,
-  isArticleCategory,
-  listPublicArticles,
-} from '@/lib/article';
+  listCategoryLabels,
+  listCategorySlugsWithArticles,
+  resolveCategoryLabel,
+} from '@/lib/category';
 import { absoluteUrl } from '@/lib/site-url';
 import ArticleList from '../../ArticleList';
 import styles from '../../page.module.css';
 
-export const revalidate = 3600;
+export const dynamic = 'force-dynamic';
 
 /**
- * Hanya kategori yang dikenal yang dibangun. Kategori lain → 404, bukan
- * halaman kosong: halaman kategori tanpa isi tidak layak diindeks dan
- * mengundang crawl budget terbuang.
+ * Halaman kategori juga dibaca per request, bukan ISR.
+ *
+ * Alasannya sama dengan `/artikel/[slug]`: `notFound()` untuk slug kategori
+ * yang belum dikenal ikut masuk route cache. Tanpa `force-dynamic`, membuat
+ * kategori baru di `/admin/kategori` lalu langsung membukanya akan tetap 404
+ * sampai TTL habis — kegagalan yang terlihat seperti tombol simpan tidak
+ * bekerja, padahal barisnya sudah ada di DB.
+ *
+ * `generateStaticParams` ikut dihapus karena prerender hanya berguna untuk
+ * halaman yang isinya tidak berubah; daftar kategori justru dikelola admin
+ * saat runtime.
  */
-export function generateStaticParams() {
-  return ARTICLE_CATEGORIES.map((kategori) => ({ kategori }));
+
+/**
+ * Slug kategori ini layak punya halaman?
+ *
+ * Sama dengan `generateStaticParams`: terdaftar di tabel `Category` ATAU
+ * dipakai artikel publik. Slug lain → 404, bukan halaman kosong — halaman
+ * kategori tanpa isi tidak layak diindeks.
+ */
+async function isKnownKategori(kategori: string): Promise<boolean> {
+  const slugs = await listCategorySlugsWithArticles();
+  return slugs.includes(kategori);
 }
 
 export async function generateMetadata({
@@ -28,9 +45,12 @@ export async function generateMetadata({
   params: Promise<{ kategori: string }>;
 }): Promise<Metadata> {
   const { kategori } = await params;
-  if (!isArticleCategory(kategori)) return { title: 'Kategori tidak ditemukan' };
+  if (!(await isKnownKategori(kategori))) {
+    return { title: 'Kategori tidak ditemukan' };
+  }
 
-  const label = categoryLabel(kategori);
+  const labels = await listCategoryLabels();
+  const label = resolveCategoryLabel(kategori, labels);
   return {
     title: `Artikel ${label}`,
     description: `Kumpulan artikel kategori ${label.toLowerCase()} dari redaksi SmartSpec.`,
@@ -49,10 +69,13 @@ export default async function ArtikelKategoriPage({
   params: Promise<{ kategori: string }>;
 }) {
   const { kategori } = await params;
-  if (!isArticleCategory(kategori)) notFound();
+  if (!(await isKnownKategori(kategori))) notFound();
 
-  const articles = await listPublicArticles({ category: kategori, take: 60 });
-  const label = categoryLabel(kategori);
+  const [articles, labels] = await Promise.all([
+    listPublicArticles({ category: kategori, take: 60 }),
+    listCategoryLabels(),
+  ]);
+  const label = resolveCategoryLabel(kategori, labels);
 
   return (
     <div className={styles.page}>
@@ -73,7 +96,7 @@ export default async function ArtikelKategoriPage({
           </p>
         </header>
 
-        <ArticleList articles={articles} />
+        <ArticleList articles={articles} labels={labels} />
 
         <div className={styles.actions}>
           <Link href="/artikel" className={styles.ghostBtn}>

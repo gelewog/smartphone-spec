@@ -4,21 +4,35 @@ import { notFound } from 'next/navigation';
 import {
   buildArticleBreadcrumbJsonLd,
   buildArticleJsonLd,
-  categoryLabel,
   findPublicArticle,
   formatArticleDate,
-  listPublicArticleSlugs,
 } from '@/lib/article';
+import { listCategoryLabels, resolveCategoryLabel } from '@/lib/category';
 import { absoluteUrl, SITE_URL } from '@/lib/site-url';
 import { deviceFullName } from '@/lib/device-name';
 import styles from '../page.module.css';
 
-export const revalidate = 3600;
-
-export async function generateStaticParams() {
-  const slugs = await listPublicArticleSlugs();
-  return slugs.map((slug) => ({ slug }));
-}
+/**
+ * Halaman detail artikel dibaca langsung dari DB pada setiap permintaan.
+ *
+ * Kenapa TIDAK memakai ISR (`revalidate = 3600`) seperti halaman lain:
+ * `notFound()` ikut tersimpan ke route cache, sehingga satu kunjungan ke
+ * `/artikel/<slug>` milik draf menempelkan 404 ke path itu. `revalidatePath`
+ * di server action TIDAK menghapus entri 404 tersebut — hasil probe:
+ *
+ *   draf di-fetch      -> (404, x-nextjs-cache: MISS)
+ *   terbit lalu fetch  -> (404, x-nextjs-cache: HIT)   ← 404 nyangkut
+ *   slug baru (tanpa 404 sebelumnya) -> 200
+ *
+ * Akibatnya artikel yang baru diterbitkan tampak gagal terbit selama TTL
+ * habis. Katalog perangkat memakai pola yang sama (query DB per request)
+ * demi alasan serupa: isi editorial berubah lebih cepat daripada TTL.
+ *
+ * `generateStaticParams` sengaja DIHAPUS: ia hanya berguna untuk halaman
+ * prerender, dan justru membuat slug yang belum ada saat build ikut
+ * menghasilkan 404 statis.
+ */
+export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({
   params,
@@ -85,6 +99,12 @@ export default async function ArtikelDetailPage({
   const article = await findPublicArticle(slug);
   if (!article) notFound();
 
+  // Label kategori dibaca dari tabel `Category` supaya nama yang diubah admin
+  // ikut tampil di breadcrumb, badge, dan tautan kategori. Artikel lama yang
+  // slugnya sudah tidak punya baris tetap dapat label fallback.
+  const labels = await listCategoryLabels();
+  const categoryName = resolveCategoryLabel(article.category, labels);
+
   const articleJsonLd = buildArticleJsonLd({
     slug: article.slug,
     title: article.title,
@@ -119,7 +139,7 @@ export default async function ArtikelDetailPage({
           <Link href="/artikel">Artikel</Link>
           <span aria-hidden="true">/</span>
           <Link href={`/artikel/kategori/${article.category}`}>
-            {categoryLabel(article.category)}
+            {categoryName}
           </Link>
         </nav>
 
@@ -130,7 +150,7 @@ export default async function ArtikelDetailPage({
                 href={`/artikel/kategori/${article.category}`}
                 className={styles.category}
               >
-                {categoryLabel(article.category)}
+                {categoryName}
               </Link>
               <time dateTime={article.publishedAt?.toISOString()}>
                 {formatArticleDate(article.publishedAt)}
@@ -175,7 +195,7 @@ export default async function ArtikelDetailPage({
               Semua artikel
             </Link>
             <Link href={`/artikel/kategori/${article.category}`} className={styles.ghostBtn}>
-              Kategori {categoryLabel(article.category)}
+              Kategori {categoryName}
             </Link>
           </div>
         </footer>

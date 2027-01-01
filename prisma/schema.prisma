@@ -139,6 +139,33 @@ model Device {
 }
 
 /**
+ * Kategori artikel.
+ *
+ * Sebelumnya daftar kategori hanya konstanta di `src/lib/article.ts`
+ * (`ARTICLE_CATEGORIES`), sehingga redaksi tidak bisa menambah kategori tanpa
+ * deploy ulang dan tidak ada tempat menyimpan label/urutan/deskripsi.
+ *
+ * `Article.category` tetap menyimpan **slug** kategori sebagai string, bukan
+ * foreign key. Alasannya: artikel adalah arsip. Kalau kategori di-rename atau
+ * FK-nya memakai `onDelete: Cascade`, menghapus satu kategori bisa ikut
+ * menghapus artikel yang sudah terbit — kerusakan yang tidak bisa dibatalkan
+ * dari UI admin. Slug yang tidak (lagi) punya baris kategori tetap tampil
+ * dengan slug apa adanya (lihat `resolveCategoryLabel`).
+ */
+model Category {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String   @unique
+  description String?
+  /// Urutan tampil di filter `/artikel`; kecil = lebih dulu.
+  order       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([order])
+}
+
+/**
  * Artikel editorial (ROADMAP §7.1).
  *
  * `status` menentukan apa yang boleh terlihat publik. Sebelumnya `publishedAt`
@@ -161,7 +188,9 @@ model Article {
   excerpt     String
   body        String    @db.Text
   coverUrl    String?
-  category    String // news | rumor | guide | review
+  /// Slug `Category` (mis. `news`). SENGAJA string, bukan FK — lihat catatan
+  /// pada model Category di atas. Slug tak dikenal tetap ditampilkan apa adanya.
+  category    String
   status      String    @default("draft")
   publishedAt DateTime?
   updatedAt   DateTime  @updatedAt

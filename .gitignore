@@ -79,3 +79,9 @@ __pycache__/
 # probe sekali pakai (scratch lokal, bukan tool QA)
 /scripts/qa/_dbstate.ts
 /scripts/qa/_probe3.ts
+
+# artefak kerja QA (log/screenshot/arsip probe sekali pakai)
+/artifacts/
+/.vitest/
+/e2e.log
+/start.log

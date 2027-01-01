@@ -1,16 +1,23 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import {
-  ARTICLE_CATEGORIES,
-  categoryLabel,
-  countPublicArticles,
-  listPublicArticles,
-} from '@/lib/article';
+import { listPublicArticles, PUBLIC_ARTICLE_WHERE } from '@/lib/article';
+import { listCategoriesWithCounts, listCategoryLabels } from '@/lib/category';
 import { absoluteUrl } from '@/lib/site-url';
 import ArticleList from './ArticleList';
 import styles from './page.module.css';
 
-export const revalidate = 3600;
+/**
+ * Halaman indeks dibaca per request, bukan ISR.
+ *
+ * Dengan `revalidate = 3600` halaman ini disimpan sebagai HTML statis hasil
+ * build. `revalidatePath('/artikel')` dari server action memang memurnikannya,
+ * tetapi hanya saat aksi itu dijalankan — artikel yang diterbitkan lewat jalur
+ * lain (seed, impor, skrip) tetap tidak muncul sampai TTL habis, dan saat
+ * diukur langsung entri statis itu masih menyajikan daftar lama. Halaman ini
+ * hanya membaca satu query kecil, jadi membacanya per request jauh lebih murah
+ * daripada menampilkan daftar yang salah.
+ */
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Artikel',
@@ -30,17 +37,19 @@ export const metadata: Metadata = {
 };
 
 export default async function ArtikelIndexPage() {
-  const [articles, counts] = await Promise.all([
+  // Daftar kategori dibaca dari tabel `Category` (dikelola di /admin/kategori),
+  // bukan konstanta bawaan — kategori yang ditambahkan admin langsung muncul
+  // sebagai chip filter di sini. Hitungannya memakai `where` publik supaya draf
+  // tidak ikut terhitung.
+  const [articles, categories, labels] = await Promise.all([
     listPublicArticles({ take: 60 }),
-    Promise.all(ARTICLE_CATEGORIES.map(async (category) => ({
-      category,
-      count: await countPublicArticles(category),
-    }))),
+    listCategoriesWithCounts(PUBLIC_ARTICLE_WHERE),
+    listCategoryLabels(),
   ]);
 
   // Kategori tanpa artikel tidak ditampilkan: tautan ke halaman kosong
   // memperburuk kualitas indeks, dan pengunjung menganggapnya rusak.
-  const availableCategories = counts.filter((entry) => entry.count > 0);
+  const availableCategories = categories.filter((entry) => entry.articleCount > 0);
 
   return (
     <div className={styles.page}>
@@ -59,20 +68,20 @@ export default async function ArtikelIndexPage() {
             <Link href="/artikel" className={`${styles.chip} ${styles.chipActive}`}>
               Semua
             </Link>
-            {availableCategories.map(({ category, count }) => (
+            {availableCategories.map((entry) => (
               <Link
-                key={category}
-                href={`/artikel/kategori/${category}`}
+                key={entry.slug}
+                href={`/artikel/kategori/${entry.slug}`}
                 className={styles.chip}
               >
-                {categoryLabel(category)}
-                <span className={styles.chipCount}>{count}</span>
+                {entry.name}
+                <span className={styles.chipCount}>{entry.articleCount}</span>
               </Link>
             ))}
           </nav>
         ) : null}
 
-        <ArticleList articles={articles} />
+        <ArticleList articles={articles} labels={labels} />
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { categoryLabel, formatArticleDate, type ArticleCard } from '@/lib/article';
+import { formatArticleDate, type ArticleCard } from '@/lib/article';
+import { resolveCategoryLabel } from '@/lib/category';
 import styles from './page.module.css';
 
 /**
@@ -7,8 +8,19 @@ import styles from './page.module.css';
  *
  * Dipisah supaya kedua halaman tidak punya peluang berbeda urutan/tampilan.
  * Ini server component: tidak ada state, tidak ada fetch di klien.
+ *
+ * `labels` adalah peta `slug → nama` dari tabel kategori. Tanpa ini label
+ * diambil dari konstanta bawaan `ARTICLE_CATEGORIES` yang tidak mengenal
+ * kategori buatan admin, sehingga kartu menampilkan slug mentah
+ * (`e2e-kategori-123`) alih-alih nama yang diketik di `/admin/kategori`.
  */
-export default function ArticleList({ articles }: { articles: ArticleCard[] }) {
+export default function ArticleList({
+  articles,
+  labels = {},
+}: {
+  articles: ArticleCard[];
+  labels?: Record<string, string>;
+}) {
   if (articles.length === 0) {
     return (
       <p className={styles.empty}>
@@ -37,7 +49,9 @@ export default function ArticleList({ articles }: { articles: ArticleCard[] }) {
 
             <div className={styles.body}>
               <p className={styles.meta}>
-                <span className={styles.category}>{categoryLabel(article.category)}</span>
+                <span className={styles.category}>
+                  {resolveCategoryLabel(article.category, labels)}
+                </span>
                 <time dateTime={article.publishedAt?.toISOString()}>
                   {formatArticleDate(article.publishedAt)}
                 </time>
