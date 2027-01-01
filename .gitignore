@@ -85,3 +85,6 @@ __pycache__/
 /.vitest/
 /e2e.log
 /start.log
+
+# token sesi tooling lokal (dibuat ulang otomatis, jangan pernah di-commit)
+/.session-token.tmp
