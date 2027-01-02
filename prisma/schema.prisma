@@ -210,6 +210,13 @@ model Article {
   title       String
   excerpt     String
   body        String    @db.Text
+  /// Cache HTML hasil render Markdown, dipakai halaman publik agar tidak
+  /// memparse Markdown setiap request. `NULL` = belum pernah di-cache; nilainya
+  /// selalu bisa dibangkitkan ulang dari `body` (lihat `src/lib/article-content.ts`).
+  bodyHtml    String?   @db.Text
+  /// SHA-256 dari `body` ternormalisasi + versi renderer. Cache hanya dipakai
+  /// bila hash ini masih cocok dengan `body` saat ini.
+  bodyHash    String?
   coverUrl    String?
   /// Slug `Category` (mis. `news`). SENGAJA string, bukan FK — lihat catatan
   /// pada model Category di atas. Slug tak dikenal tetap ditampilkan apa adanya.
