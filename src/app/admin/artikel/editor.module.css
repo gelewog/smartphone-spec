@@ -1,0 +1,410 @@
+/* ============================================================
+   Editor artikel (Tiptap) — panel admin
+
+   Semua warna memakai token dari `globals.css` supaya ikut tema
+   terang/gelap tanpa aturan ganda.
+
+   Tipografi kanvas SENGAJA dibuat mendekati halaman publik
+   (`src/app/(site)/artikel/page.module.css` → `.body_`): 16px,
+   line-height 1.8, jarak antar blok 16px, lebar baca ±74ch. Penulis
+   melihat perkiraan yang jujur atas hasil akhirnya, bukan tampilan
+   editor yang berbeda jauh dari artikel yang terbit.
+   ============================================================ */
+
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+/* Bingkai luar: satu-satunya elemen ber-border, supaya toolbar, panel
+   URL, dan kanvas terbaca sebagai satu kontrol utuh. */
+.frame {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.wrap[data-invalid='true'] .frame {
+  border-color: var(--danger);
+}
+
+/* Cincin fokus muncul saat kontrol mana pun di dalam editor aktif. */
+.frame:focus-within {
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+/* ---------- toolbar ---------- */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: var(--sp-2);
+  background: var(--surface-raised);
+  border-bottom: 1px solid var(--border);
+}
+
+.toolbarSkeleton {
+  height: 45px;
+  background: var(--surface-raised);
+  border-bottom: 1px solid var(--border);
+}
+
+.group {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 0 var(--sp-1);
+}
+
+/* Pemisah tipis antar kelompok tombol. */
+.group + .group {
+  margin-left: var(--sp-1);
+  border-left: 1px solid var(--border);
+}
+
+.tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.tool:hover:not(:disabled) {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.tool:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.tool[data-active='true'] {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+  color: var(--accent-strong);
+}
+
+.tool:disabled {
+  opacity: 0.42;
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+/* ---------- panel URL (tautan & gambar) ---------- */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  background: var(--accent-softer);
+  border-bottom: 1px solid var(--border);
+}
+
+.panelInput {
+  height: 38px;
+  padding: 0 var(--sp-3);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 14px;
+}
+
+.panelInput::placeholder {
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+}
+
+.panelInput:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: var(--ring);
+}
+
+.panelActions {
+  display: flex;
+  gap: var(--sp-2);
+}
+
+.panelPrimary,
+.panelGhost {
+  height: 32px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--radius-xs);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.panelPrimary {
+  border: 1px solid var(--blue-700);
+  background: var(--btn-grad);
+  color: var(--on-accent);
+}
+
+.panelPrimary:hover {
+  background: var(--btn-grad-hover);
+}
+
+.panelGhost {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-secondary);
+}
+
+.panelGhost:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.panelPrimary:focus-visible,
+.panelGhost:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* ---------- kanvas ---------- */
+
+/* Pembungkus yang bisa di-scroll sekaligus diperbesar penulis
+   (`resize` hanya berlaku bila `overflow` bukan `visible`). */
+.canvasWrap {
+  position: relative;
+  min-height: 320px;
+  max-height: 72vh;
+  padding: var(--sp-4);
+  overflow-y: auto;
+  resize: vertical;
+}
+
+.canvas {
+  display: block;
+}
+
+/* Teks bantu saat isi masih kosong. `pointer-events: none` menjaga klik
+   tetap masuk ke editor di bawahnya. */
+.placeholder {
+  position: absolute;
+  top: var(--sp-4);
+  left: var(--sp-4);
+  right: var(--sp-4);
+  max-width: 74ch;
+  color: var(--text-muted);
+  font-size: 16px;
+  line-height: 1.8;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* `.prose` dipasang lewat `editorProps.attributes.class`, jadi kelas ini
+   menempel pada elemen `.ProseMirror` — area tulis sebenarnya. */
+.prose {
+  min-height: 288px;
+  max-width: 74ch;
+  /* Aman tanpa `outline` karena cincin fokus sudah digambar `.frame`. */
+  outline: none;
+  color: var(--text-primary);
+  font-size: 16px;
+  line-height: 1.8;
+}
+
+.prose > *:first-child {
+  margin-top: 0;
+}
+
+.prose p {
+  margin: 0 0 var(--sp-4);
+}
+
+.prose p:last-child {
+  margin-bottom: 0;
+}
+
+.prose h2,
+.prose h3,
+.prose h4,
+.prose h5,
+.prose h6 {
+  margin: var(--sp-6) 0 var(--sp-3);
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.prose h2 {
+  font-size: 26px;
+}
+
+.prose h3 {
+  font-size: 21px;
+}
+
+.prose h4 {
+  font-size: 18px;
+}
+
+.prose h5,
+.prose h6 {
+  font-size: 16px;
+}
+
+.prose ul,
+.prose ol {
+  margin: 0 0 var(--sp-4);
+  padding-left: 1.6em;
+}
+
+.prose li {
+  margin-bottom: var(--sp-1);
+}
+
+/* Paragraf di dalam item daftar tidak boleh menambah jarak ganda. */
+.prose li > p {
+  margin: 0;
+}
+
+.prose li > p + p {
+  margin-top: var(--sp-2);
+}
+
+.prose blockquote {
+  margin: 0 0 var(--sp-4);
+  padding: var(--sp-1) 0 var(--sp-1) var(--sp-4);
+  border-left: 3px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.prose blockquote > *:last-child {
+  margin-bottom: 0;
+}
+
+.prose code {
+  padding: 0.15em 0.4em;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--bg-elevated);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.prose pre {
+  margin: 0 0 var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+}
+
+.prose pre code {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.prose a {
+  color: var(--accent-strong);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.prose hr {
+  margin: var(--sp-6) 0;
+  border: 0;
+  border-top: 1px solid var(--border-strong);
+}
+
+.prose img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: var(--sp-4) 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+/* Gambar terpilih diberi cincin agar jelas apa yang akan terhapus. */
+.prose img.ProseMirror-selectednode {
+  box-shadow: var(--ring);
+}
+
+.prose ::selection {
+  background: var(--selection);
+}
+
+/* ---------- bilah status ---------- */
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.metaWarn {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.metaHint {
+  color: var(--text-muted);
+}
+
+/* ---------- layar sempit ---------- */
+
+@media (max-width: 640px) {
+  .canvasWrap {
+    min-height: 260px;
+    max-height: none;
+    padding: var(--sp-3);
+  }
+
+  .prose {
+    min-height: 240px;
+    font-size: 15.5px;
+  }
+
+  .placeholder {
+    top: var(--sp-3);
+    left: var(--sp-3);
+    right: var(--sp-3);
+    font-size: 15.5px;
+  }
+
+  .prose h2 {
+    font-size: 22px;
+  }
+
+  .prose h3 {
+    font-size: 18.5px;
+  }
+
+  /* Toolbar membungkus; tombol 32px masih nyaman disentuh. */
+  .group {
+    padding: 0 2px;
+  }
+}
