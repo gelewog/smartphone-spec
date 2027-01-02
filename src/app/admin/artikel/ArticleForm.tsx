@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useActionState } from 'react';
 import formStyles from '../form.module.css';
+import RichTextEditor from './RichTextEditor';
 import styles from '../admin.module.css';
 import {
   saveArticleAction,
@@ -228,24 +229,12 @@ export default function ArticleForm({
 
         <div className={formStyles.field}>
           <label htmlFor="article-body">Isi artikel *</label>
-          <textarea
+          <RichTextEditor
             id="article-body"
             name="body"
-            rows={18}
-            required
             defaultValue={value('body', article?.body ?? '')}
-            className={formStyles.input}
-            placeholder="Tulis isi artikel di sini. Pisahkan paragraf dengan satu baris kosong."
-            aria-invalid={errors.body ? true : undefined}
+            error={errors.body}
           />
-          <p className={formStyles.hint}>
-            Paragraf dipisahkan baris kosong. Maksimal 60.000 karakter.
-          </p>
-          {errors.body ? (
-            <p className={formStyles.error} role="alert">
-              {errors.body}
-            </p>
-          ) : null}
         </div>
       </section>
 

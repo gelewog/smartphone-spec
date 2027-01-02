@@ -8,6 +8,7 @@ import {
   formatArticleDate,
 } from '@/lib/article';
 import { listCategoryLabels, resolveCategoryLabel } from '@/lib/category';
+import { resolveArticleHtml } from '@/lib/article-content';
 import { absoluteUrl, SITE_URL } from '@/lib/site-url';
 import { deviceFullName } from '@/lib/device-name';
 import styles from '../page.module.css';
@@ -68,25 +69,34 @@ export async function generateMetadata({
 /**
  * Render isi artikel.
  *
- * `body` disimpan sebagai teks dengan pemisah baris kosong antar paragraf.
- * Sengaja TIDAK memakai `dangerouslySetInnerHTML`: artikel ditulis lewat
- * jalur editorial, tetapi menaruh HTML mentah dari DB ke halaman publik
- * adalah XSS yang menunggu waktu. Kalau nanti butuh format kaya (heading,
- * tautan internal), yang benar adalah parser Markdown terbatas di sini —
- * bukan membuka HTML mentah.
+ * `body` kini Markdown (ditulis lewat editor kaya di admin), jadi isi dirender
+ * oleh `resolveArticleHtml` — parser dengan allowlist tag tertutup, plus cache
+ * `bodyHtml`/`bodyHash` di DB. Memakai `dangerouslySetInnerHTML` di sini AMAN
+ * karena satu-satunya sumber HTML adalah `markdownToHtml` milik kita sendiri
+ * (bukan input pengguna), dan jalur cache memverifikasi ulang hasilnya lewat
+ * `isSafeArticleHtml` sebelum dipercaya.
+ *
+ * Bila `body` ternyata masih teks polos gaya lama (tanpa sintaks Markdown),
+ * parser tetap menghasilkan paragraf yang sama seperti sebelumnya — artikel
+ * lama tidak berubah tampilannya.
  */
-function ArticleBody({ body }: { body: string }) {
-  const paragraphs = body
-    .split(/\n{2,}/)
-    .map((block) => block.trim())
-    .filter(Boolean);
+function ArticleBody({
+  body,
+  bodyHtml,
+  bodyHash,
+}: {
+  body: string;
+  bodyHtml?: string | null;
+  bodyHash?: string | null;
+}) {
+  const { html } = resolveArticleHtml({ body, bodyHtml, bodyHash });
+  if (html === '') return null;
 
   return (
-    <div className={styles.body_}>
-      {paragraphs.map((paragraph, index) => (
-        <p key={index}>{paragraph}</p>
-      ))}
-    </div>
+    <div
+      className={styles.body_}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
   );
 }
 
@@ -168,7 +178,11 @@ export default async function ArtikelDetailPage({
             </figure>
           ) : null}
 
-          <ArticleBody body={article.body} />
+          <ArticleBody
+            body={article.body}
+            bodyHtml={article.bodyHtml}
+            bodyHash={article.bodyHash}
+          />
 
           {article.device ? (
             <aside className={styles.deviceAside}>

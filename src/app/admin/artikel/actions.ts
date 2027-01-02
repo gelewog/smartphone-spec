@@ -10,6 +10,7 @@ import {
   validateArticleForm,
 } from '@/lib/article-admin';
 import { ARTICLE_STATUS } from '@/lib/article';
+import { buildBodyCache } from '@/lib/article-content';
 import { requireAdmin } from '../guard';
 
 /**
@@ -178,6 +179,9 @@ export async function saveArticleAction(
     title: input.title,
     excerpt: input.excerpt,
     body: input.body,
+    // Cache HTML ikut ditulis di transaksi yang sama dengan body. Kalau
+    // dihitung saat render, setiap request membayar biaya parse Markdown.
+    ...buildBodyCache(input.body),
     coverUrl: input.coverUrl,
     category: input.category,
     status: input.status,

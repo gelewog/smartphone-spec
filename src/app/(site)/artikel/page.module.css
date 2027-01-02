@@ -275,6 +275,121 @@ a.category:hover {
   margin-bottom: 0;
 }
 
+/* Isi artikel kini Markdown kaya (heading, daftar, kutipan, kode, gambar),
+   jadi setiap blok butuh gayanya sendiri. Skala tipografi di bawah SENGAJA
+   identik dengan kanvas editor admin (`admin/artikel/editor.module.css`
+   → `.prose`) supaya yang dilihat penulis saat menulis = yang terbit. */
+
+.body_ h2,
+.body_ h3,
+.body_ h4,
+.body_ h5,
+.body_ h6 {
+  margin: var(--sp-6) 0 var(--sp-3);
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+.body_ h2 {
+  font-size: 26px;
+}
+
+.body_ h3 {
+  font-size: 21px;
+}
+
+.body_ h4 {
+  font-size: 18px;
+}
+
+.body_ h5,
+.body_ h6 {
+  font-size: 16px;
+}
+
+/* Heading pertama tidak boleh mendorong jarak ekstra di bawah lead. */
+.body_ > *:first-child {
+  margin-top: 0;
+}
+
+.body_ ul,
+.body_ ol {
+  margin: 0 0 var(--sp-4);
+  padding-left: 1.6em;
+}
+
+.body_ li {
+  margin-bottom: var(--sp-1);
+}
+
+.body_ li > p {
+  margin: 0;
+}
+
+.body_ li > p + p {
+  margin-top: var(--sp-2);
+}
+
+.body_ blockquote {
+  margin: 0 0 var(--sp-4);
+  padding: var(--sp-1) 0 var(--sp-1) var(--sp-4);
+  border-left: 3px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.body_ blockquote > *:last-child {
+  margin-bottom: 0;
+}
+
+.body_ code {
+  padding: 0.15em 0.4em;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--bg-elevated);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.body_ pre {
+  margin: 0 0 var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+}
+
+.body_ pre code {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.body_ a {
+  color: var(--accent-strong);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.body_ hr {
+  margin: var(--sp-6) 0;
+  border: 0;
+  border-top: 1px solid var(--border-strong);
+}
+
+.body_ img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: var(--sp-4) 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
 .deviceAside {
   margin-top: var(--sp-8);
   padding: var(--sp-4);
