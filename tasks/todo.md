@@ -115,8 +115,16 @@ Urutan yang disarankan (belum dikerjakan — menunggu keputusan arah dataset):
    spec inti dan filter spec tidak berfungsi.
 3. **Isi `price_idr`** minimal untuk perangkat yang memang dijual di Indonesia →
    membuka Task 6 (facet harga) dan Task 8 (verdict harga).
-4. **Buat index trigram** (`pg_trgm` sudah aktif, index 0) untuk fuzzy search —
-   acceptance Fase 1.
+4. **Buat index trigram** (`pg_trgm` sudah aktif) untuk fuzzy search —
+   **[x] SELESAI.** Migrasi `20270101000001_trgm_brand_name_and_device_slug`
+   menambah `idx_device_slug_gin` dan `idx_brand_name_gin`, melengkapi
+   `idx_device_model_gin` + `idx_device_canonical_name_gin` yang sudah ada.
+   Query di `fuzzy-search-sql.ts` memakai bentuk indexable (`col % q`,
+   `q <% col`, `col ILIKE`) dengan Device/Brand dipisah per cabang sehingga
+   planner membentuk BitmapOr — dibuktikan `EXPLAIN` (9 Bitmap Index Scan).
+   Ambang di-pin via `set_config(..., true)` di transaksi query; tanpa pin,
+   `<%` memakai default 0.6 dan 'ipaq' hanya menemukan 17 dari 22 baris.
+   Verifikasi: `check-trgm-index.py --explain` + `verify-fuzzy-live.ts` (11/11).
 5. **Jalankan `scripts/group_variants.ts --dry-run`** lalu backfill bila ada
    varian (saat ini `variantOfId` = 0).
 6. **Kumpulkan `views` nyata** (butuh trafik) → baru kriteria #3 Task 7 punya

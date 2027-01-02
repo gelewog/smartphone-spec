@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma';
 import {
   MIN_QUERY_LENGTH,
   fuzzySearchQuery,
   type FuzzyHit,
 } from '@/lib/fuzzy-search';
+import { findFuzzyDevices } from '@/lib/fuzzy-search-run';
 import { deviceModelName } from '@/lib/device-name';
 
 /**
@@ -36,7 +36,11 @@ export async function GET(request: Request) {
   // Satu query SQL: substring + trigram, sudah diperingkat. Sengaja tidak
   // dipecah jadi dua query Prisma lalu digabung di JS — penggabungan di JS
   // kehilangan urutan skor dan memaksa dua kali round-trip.
-  const hits = await prisma.$queryRaw<FuzzyHit[]>(
+  //
+  // Lewat `findFuzzyDevices`, bukan `prisma.$queryRaw` langsung: operator
+  // trigram membaca ambangnya dari GUC sesi, dan helper itu yang mem-pin-nya
+  // di dalam transaksi yang sama.
+  const hits = await findFuzzyDevices(
     fuzzySearchQuery(q, MAX_SUGGESTIONS),
   );
 

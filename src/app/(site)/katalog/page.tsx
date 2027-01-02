@@ -23,6 +23,7 @@ import {
 import type { Prisma } from '@prisma/client';
 import { absoluteUrl } from '@/lib/site-url';
 import { buildFuzzyWhere, fuzzySlugQuery } from '@/lib/fuzzy-search';
+import { findFuzzySlugs } from '@/lib/fuzzy-search-run';
 import { buildSpecFilter, withVariantMatch, FILTER_OPTION_VISIBILITY } from '@/lib/katalog-filter';
 import { deviceFullName, deviceModelName, deviceSkuLabel } from '@/lib/device-name';
 import {
@@ -244,7 +245,7 @@ export default async function CatalogPage({
       // Ambil slug yang cocok lewat trigram, lalu serahkan sisanya ke Prisma.
       // `where.OR` saja hanya menangani substring — "xiomi" tidak akan
       // menemukan "Xiaomi" tanpa lapis similarity ini.
-      const hits = await prisma.$queryRaw<{ slug: string }[]>(
+      const hits = await findFuzzySlugs(
         fuzzySlugQuery(q, MAX_SEARCH_SLUGS),
       );
       const slugs = hits.map((hit) => hit.slug);

@@ -14,6 +14,11 @@ model Brand {
   devices   Device[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  // Fuzzy search mencocokkan nama merek ("xiaomi" harus menemukan semua
+  // produknya). B-tree tidak bisa melayani ILIKE '%xiaomi%', jadi butuh GIN
+  // dengan operator class trigram.
+  @@index([name(ops: raw("gin_trgm_ops"))], map: "idx_brand_name_gin", type: Gin)
 }
 
 model FxRate {
@@ -136,6 +141,24 @@ model Device {
   @@index([ratingAvg])
   @@index([ratingCount])
   @@index([canonicalName])
+  // Index trigram (GIN) untuk pencarian fuzzy — dipakai src/lib/fuzzy-search.ts
+  // lewat ILIKE '%q%', similarity(), dan word_similarity().
+  //
+  // Kenapa harus dideklarasikan di sini, bukan hanya di file migration SQL:
+  // Prisma tidak melacak objek di luar schema-nya, jadi `prisma db push`
+  // menghapus index yang tidak ia kenal — sementara `prisma migrate status`
+  // tetap melaporkan "up to date". Itu persis yang terjadi: index dari
+  // migration 20261224000001 hilang tanpa jejak.
+  //
+  // Kenapa `ops: raw("gin_trgm_ops")`: GIN tidak punya default operator class
+  // untuk String. Tanpa ini Prisma menolak dengan "The Gin index type does not
+  // support the type of the field".
+  //
+  // `canonicalName` boleh NULL; gin_trgm_ops tetap mengindeksnya dengan benar.
+  // `map:` sengaja sama dengan nama index di migration lama supaya tidak lahir
+  // index duplikat.
+  @@index([model(ops: raw("gin_trgm_ops"))], map: "idx_device_model_gin", type: Gin)
+  @@index([canonicalName(ops: raw("gin_trgm_ops"))], map: "idx_device_canonical_name_gin", type: Gin)
 }
 
 /**

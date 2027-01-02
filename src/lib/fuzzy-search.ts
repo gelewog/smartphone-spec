@@ -1,17 +1,28 @@
 import { Prisma } from '@prisma/client';
+import {
+  brandMatchPredicate,
+  deviceMatchPredicate,
+  fuzzyScore,
+} from '@/lib/fuzzy-search-sql';
+
+export {
+  FUZZY_GUC_PIN,
+  SIMILARITY_THRESHOLD,
+  WORD_SIMILARITY_THRESHOLD,
+  type FuzzyHit,
+} from '@/lib/fuzzy-search-sql';
 
 /**
  * Pencarian fuzzy untuk autocomplete dan katalog (Fase 1 §5.4).
  *
- * Kenapa file ini ada, bukan langsung `contains` di route: pencarian lama
- * gagal total untuk typo yang paling wajar ("ipone 16" → nol hasil). Postgres
- * sudah punya `pg_trgm`, dan `similarity('ipone 16','iPhone 16') = 0.58`, jadi
- * masalahnya bukan database-nya — masalahnya query-nya tidak pernah memakai
- * trigram.
+ * Kenapa file ini ada, bukan langsung `contains` di route: pencarian lama gagal
+ * total untuk typo yang paling wajar ("ipone 16" → nol hasil). Postgres sudah
+ * punya `pg_trgm`, dan `similarity('ipone 16','iPhone 16') = 0.58`, jadi
+ * trigramnya sudah tersedia — yang kurang hanya pemakaiannya.
  *
  * Dua lapis, sengaja:
  *  1. `ILIKE %token%` — cepat, tepat, untuk yang ejaannya benar.
- *  2. `similarity() > 0.3` — menangkap typo dan urutan kata yang berbeda.
+ *  2. operator trigram (`%`, `<%`) — menangkap typo dan urutan kata yang beda.
  *
  * Hasilnya digabung dan diperingkat, bukan dipilih salah satu: substring saja
  * tidak tahan typo, similarity saja membuang hasil yang persis.
@@ -22,10 +33,6 @@ export const MIN_QUERY_LENGTH = 2;
 
 /** Token lebih pendek dari ini menghasilkan trigram sampah. */
 const MIN_TOKEN_LENGTH = 2;
-
-/** Ambang similarity. 0.3 cukup longgar untuk typo, cukup ketat untuk tidak mengarang. */
-export const SIMILARITY_THRESHOLD = 0.3;
-export const WORD_SIMILARITY_THRESHOLD = 0.4;
 
 /**
  * Pecah query menjadi token yang layak dicari.
@@ -69,9 +76,9 @@ export interface FuzzyWhere {
  * menyentuh database sama sekali dalam kasus itu.
  *
  * ATURAN YANG TIDAK BOLEH DILANGGAR: setiap cabang `OR` wajib memakai token
- * query. Cabang yang tidak memakainya bukan filter, melainkan tautologi —
- * ia cocok dengan semua baris dan membuat query apa pun mengembalikan hasil
- * acak yang tampak wajar. Ini pernah terjadi (`canonicalName: { not: null }`
+ * query. Cabang yang tidak memakainya bukan filter, melainkan tautologi — ia
+ * cocok dengan semua baris dan membuat query apa pun mengembalikan hasil acak
+ * yang tampak wajar. Ini pernah terjadi (`canonicalName: { not: null }`
  * disisipkan sebagai "fuzzy match"), dan tidak terlihat dari UI.
  */
 export function buildFuzzyWhere(query: string): FuzzyWhere | null {
@@ -103,62 +110,51 @@ export function buildFuzzyWhere(query: string): FuzzyWhere | null {
  * Query pencarian gabungan (substring + trigram) sebagai `Prisma.Sql`.
  *
  * Memakai tagged template `Prisma.sql`, jadi setiap nilai pengguna masuk
- * sebagai parameter terikat ($1, $2, ...) — tidak pernah dirangkai ke teks
- * SQL. Ini bukan gaya penulisan: `$queryRawUnsafe` dengan interpolasi string
- * adalah cara SQL injection masuk, dan satu-satunya alasan aman di sini adalah
- * SQL-nya konstanta. Dengan `Prisma.sql`, keamanannya tidak bergantung pada
- * disiplin orang berikutnya yang mengedit file ini.
+ * sebagai parameter terikat ($1, $2, ...) — tidak pernah dirangkai ke teks SQL.
+ * Ini bukan gaya penulisan: `$queryRawUnsafe` dengan interpolasi string adalah
+ * cara SQL injection masuk, dan satu-satunya alasan aman di sini adalah SQL-nya
+ * konstanta. Dengan `Prisma.sql`, keamanannya tidak bergantung pada disiplin
+ * orang berikutnya yang mengedit file ini.
  *
  * Peringkat: substring yang cocok persis tetap menang (skor trigram tinggi),
  * lalu tahun, lalu nama — supaya "xiaomi" menampilkan produk terbaru dulu.
+ *
+ * WAJIB dijalankan lewat `withFuzzySearch()` (lihat fuzzy-search-run.ts), bukan
+ * `prisma.$queryRaw` langsung: operator `%` dan `<%` membaca ambangnya dari GUC
+ * sesi, dan tanpa pin hasilnya diam-diam menyimpang.
  */
 export function fuzzySearchQuery(query: string, limit: number): Prisma.Sql {
   const normalized = query.trim().toLowerCase();
   const pattern = likePattern(normalized);
+  const score = fuzzyScore(normalized);
+  const deviceMatch = deviceMatchPredicate(normalized, pattern);
+  const brandMatch = brandMatchPredicate(normalized, pattern);
 
+  // Dua cabang, satu per tabel (lihat kepala fuzzy-search-sql.ts): cabang yang
+  // mencampur `d.*` dan `b.name` dalam satu `OR` tidak akan pernah memakai index.
   return Prisma.sql`
+    WITH hit AS (
+      SELECT d.id AS device_id
+      FROM "Device" d JOIN "Brand" b ON b.id = d."brandId"
+      WHERE d.visibility = 'published' AND ${deviceMatch}
+      UNION
+      SELECT d.id
+      FROM "Brand" b JOIN "Device" d ON d."brandId" = b.id
+      WHERE d.visibility = 'published' AND ${brandMatch}
+    )
     SELECT
       d.slug,
       d.model,
       d.canonical_name AS "canonicalName",
       d."imageUrl",
       b.name AS "brandName",
-      GREATEST(
-        similarity(d.model, ${normalized}),
-        similarity(COALESCE(d.canonical_name, ''), ${normalized}),
-        similarity(b.name, ${normalized}),
-        word_similarity(${normalized}, d.model),
-        word_similarity(${normalized}, COALESCE(d.canonical_name, '')),
-        word_similarity(${normalized}, b.name)
-      ) AS score
-    FROM "Device" d
+      ${score} AS score
+    FROM hit
+    JOIN "Device" d ON d.id = hit.device_id
     JOIN "Brand" b ON b.id = d."brandId"
-    WHERE d.visibility = 'published'
-      AND (
-        d.model ILIKE ${pattern}
-        OR d.slug ILIKE ${pattern}
-        OR COALESCE(d.canonical_name, '') ILIKE ${pattern}
-        OR b.name ILIKE ${pattern}
-        OR similarity(d.model, ${normalized}) > ${SIMILARITY_THRESHOLD}
-        OR similarity(COALESCE(d.canonical_name, ''), ${normalized}) > ${SIMILARITY_THRESHOLD}
-        OR similarity(b.name, ${normalized}) > ${SIMILARITY_THRESHOLD}
-        OR word_similarity(${normalized}, d.model) > ${WORD_SIMILARITY_THRESHOLD}
-        OR word_similarity(${normalized}, COALESCE(d.canonical_name, '')) > ${WORD_SIMILARITY_THRESHOLD}
-        OR word_similarity(${normalized}, b.name) > ${WORD_SIMILARITY_THRESHOLD}
-      )
     ORDER BY score DESC, d.year DESC, d.model ASC
     LIMIT ${limit}
   `;
-}
-
-/** Baris hasil pencarian. */
-export interface FuzzyHit {
-  slug: string;
-  model: string;
-  canonicalName: string | null;
-  imageUrl: string | null;
-  brandName: string;
-  score: number;
 }
 
 /** Pola LIKE untuk query, sudah di-escape. */
@@ -177,36 +173,32 @@ export function likePattern(query: string): string {
  * Konsekuensinya urutan relevansi tidak dipakai di katalog; itu disengaja —
  * katalog punya pilihan sort sendiri (terbaru, harga, dst) dan pilihan
  * pengguna harus menang.
+ *
+ * Sama seperti `fuzzySearchQuery`, ini wajib dijalankan lewat
+ * `withFuzzySearch()`.
  */
 export function fuzzySlugQuery(query: string, limit: number): Prisma.Sql {
   const normalized = query.trim().toLowerCase();
   const pattern = likePattern(normalized);
+  const score = fuzzyScore(normalized);
+  const deviceMatch = deviceMatchPredicate(normalized, pattern);
+  const brandMatch = brandMatchPredicate(normalized, pattern);
 
   return Prisma.sql`
+    WITH hit AS (
+      SELECT d.id AS device_id
+      FROM "Device" d JOIN "Brand" b ON b.id = d."brandId"
+      WHERE d.visibility = 'published' AND ${deviceMatch}
+      UNION
+      SELECT d.id
+      FROM "Brand" b JOIN "Device" d ON d."brandId" = b.id
+      WHERE d.visibility = 'published' AND ${brandMatch}
+    )
     SELECT d.slug
-    FROM "Device" d
+    FROM hit
+    JOIN "Device" d ON d.id = hit.device_id
     JOIN "Brand" b ON b.id = d."brandId"
-    WHERE d.visibility = 'published'
-      AND (
-        d.model ILIKE ${pattern}
-        OR d.slug ILIKE ${pattern}
-        OR COALESCE(d.canonical_name, '') ILIKE ${pattern}
-        OR b.name ILIKE ${pattern}
-        OR similarity(d.model, ${normalized}) > ${SIMILARITY_THRESHOLD}
-        OR similarity(COALESCE(d.canonical_name, ''), ${normalized}) > ${SIMILARITY_THRESHOLD}
-        OR similarity(b.name, ${normalized}) > ${SIMILARITY_THRESHOLD}
-        OR word_similarity(${normalized}, d.model) > ${WORD_SIMILARITY_THRESHOLD}
-        OR word_similarity(${normalized}, COALESCE(d.canonical_name, '')) > ${WORD_SIMILARITY_THRESHOLD}
-        OR word_similarity(${normalized}, b.name) > ${WORD_SIMILARITY_THRESHOLD}
-      )
-    ORDER BY GREATEST(
-      similarity(d.model, ${normalized}),
-      similarity(COALESCE(d.canonical_name, ''), ${normalized}),
-      similarity(b.name, ${normalized}),
-      word_similarity(${normalized}, d.model),
-      word_similarity(${normalized}, COALESCE(d.canonical_name, '')),
-      word_similarity(${normalized}, b.name)
-    ) DESC
+    ORDER BY ${score} DESC, d.year DESC, d.model ASC
     LIMIT ${limit}
   `;
 }
