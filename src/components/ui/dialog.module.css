@@ -1,0 +1,138 @@
+/* ============================================================
+   Primitif Dialog — memakai <dialog> native.
+   Browser menangani top layer, fokus terkurung, dan Esc; di sini
+   hanya presentasi.
+   ============================================================ */
+
+.dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  padding: 0;
+  color: var(--text-primary, #0c1826);
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, #dee7f2);
+  border-radius: var(--radius-xl, 20px);
+  box-shadow: var(--shadow-lg, 0 28px 56px -30px rgba(12, 24, 38, 0.32));
+  overflow: hidden;
+}
+
+.dialog[data-size='sm'] {
+  width: min(420px, calc(100vw - 32px));
+}
+
+.dialog[data-size='lg'] {
+  width: min(760px, calc(100vw - 32px));
+}
+
+.dialog::backdrop {
+  background: rgba(9, 15, 23, 0.48);
+  backdrop-filter: blur(2px);
+}
+
+.dialog[open] {
+  animation: dialogIn 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.inner {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 48px);
+}
+
+.header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-4, 16px);
+  padding: var(--sp-4, 16px) var(--sp-6, 24px);
+  border-bottom: 1px solid var(--border, #dee7f2);
+}
+
+.title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--text-primary, #0c1826);
+}
+
+.description {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-muted, #5c6d84);
+}
+
+.close {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  margin: -2px -6px 0 0;
+  color: var(--text-muted, #5c6d84);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs, 6px);
+  cursor: pointer;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.close > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.close:hover {
+  background: var(--surface-hover, #eaf2fb);
+  color: var(--text-primary, #0c1826);
+}
+
+.close:focus-visible {
+  outline: none;
+  box-shadow: var(--ring, 0 0 0 3px rgba(22, 104, 227, 0.26));
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  padding: var(--sp-4, 16px) var(--sp-6, 24px);
+  overflow-y: auto;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--sp-2, 8px);
+  padding: var(--sp-3, 12px) var(--sp-6, 24px);
+  background: var(--surface-raised, #f6f9fd);
+  border-top: 1px solid var(--border, #dee7f2);
+}
+
+@keyframes dialogIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog[open] {
+    animation: none;
+  }
+
+  .close {
+    transition: none;
+  }
+}

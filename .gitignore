@@ -80,6 +80,7 @@ __pycache__/
 /scripts/qa/_dbstate.ts
 /scripts/qa/_probe3.ts
 /scripts/qa/_probe_editor.py
+/scripts/qa/_probe_admin_ui.py
 
 # artefak kerja QA (log/screenshot/arsip probe sekali pakai)
 /artifacts/

@@ -21,6 +21,8 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['tests/**/*.test.ts'],
+    // `.tsx` ikut disertakan karena tes komponen UI memakai JSX. Berkas yang
+    // butuh DOM menandai dirinya dengan docblock `// @vitest-environment jsdom`.
+    include: ['tests/**/*.test.ts', 'tests/**/*.test.tsx'],
   },
 });
